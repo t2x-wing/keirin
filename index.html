@@ -241,31 +241,31 @@
     </section>
 
     <!-- 2.5 出走表・展開参考データ（予想画面で競走得点・決まり手・着順を見ながら検討） -->
-    <section id="rider-info-section" class="bg-slate-900 border border-slate-800 rounded-2xl p-3 shadow-xl flex flex-col gap-2.5">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2 flex-wrap min-w-0">
+    <section id="rider-info-section" class="bg-slate-900 border border-slate-800 rounded-2xl p-2.5 shadow-xl flex flex-col gap-2">
+      <div class="flex flex-wrap items-center justify-between gap-1.5">
+        <div class="flex items-center gap-1.5 flex-wrap min-w-0">
           <h2 class="text-xs sm:text-sm font-black text-white flex items-center gap-1.5">
             <span class="w-2 h-2 rounded-full bg-cyan-400 shrink-0"></span>
-            出走データ（競走得点・決まり手・着順）
+            出走データ
           </h2>
-          <span id="race-title-badge" class="hidden text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-amber-300 border border-slate-700 truncate max-w-[220px] sm:max-w-xs"></span>
+          <span id="race-title-badge" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-800 text-amber-300 border border-slate-700 truncate max-w-[200px] sm:max-w-xs"></span>
         </div>
 
-        <div class="flex flex-wrap items-center gap-1.5">
-          <button id="btn-direct-ocr-new" type="button" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 active:scale-95 text-cyan-300 border border-cyan-500/40 text-[11px] font-bold transition" title="出走表スクショ（複数枚同時OK）を読み込んで反映">
+        <div class="flex flex-wrap items-center gap-1">
+          <button id="btn-direct-ocr-new" type="button" class="px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 active:scale-95 text-cyan-300 border border-cyan-500/40 text-[11px] font-bold transition" title="出走表スクショ（複数枚同時OK）を読み込んで反映">
             スクショ読込
           </button>
-          <button id="btn-direct-ocr-merge" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 active:scale-95 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold transition" title="2枚目のスクショ（決まり手・着順など）を現在のデータに追加合体">
+          <button id="btn-direct-ocr-merge" type="button" class="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 active:scale-95 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold transition" title="2枚目のスクショ（決まり手・着順など）を現在のデータに追加合体">
             +追加合体
           </button>
           <input id="direct-ocr-input" type="file" accept="image/*" multiple class="hidden" />
 
           <!-- 表示切替（ライン別 / 車番順） -->
           <div class="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800">
-            <button id="btn-info-view-line" type="button" class="px-2 py-1 rounded-md text-[11px] font-bold transition bg-cyan-500 text-slate-950">
+            <button id="btn-info-view-line" type="button" class="px-2 py-0.5 rounded-md text-[11px] font-bold transition bg-cyan-500 text-slate-950">
               ライン別
             </button>
-            <button id="btn-info-view-num" type="button" class="px-2 py-1 rounded-md text-[11px] font-bold transition text-slate-400 hover:text-white">
+            <button id="btn-info-view-num" type="button" class="px-2 py-0.5 rounded-md text-[11px] font-bold transition text-slate-400 hover:text-white">
               車番順
             </button>
           </div>
@@ -277,16 +277,19 @@
       </div>
 
       <!-- 予想画面用：AI画像読込ステータスバー -->
-      <div id="direct-ocr-status" class="hidden rounded-xl bg-slate-950/90 border border-cyan-500/35 px-3 py-2 flex items-center gap-2.5 text-xs">
+      <div id="direct-ocr-status" class="hidden rounded-xl bg-slate-950/90 border border-cyan-500/35 px-2.5 py-1.5 flex items-center gap-2 text-xs">
         <span id="direct-ocr-spinner" class="w-3.5 h-3.5 rounded-full border-2 border-cyan-400 border-t-transparent animate-spin inline-block shrink-0"></span>
         <div class="min-w-0 flex-1">
           <div id="direct-ocr-status-text" class="font-bold text-cyan-300">画像を解析しています...</div>
           <div id="direct-ocr-status-sub" class="text-[11px] text-slate-400"></div>
         </div>
+        <button id="btn-direct-open-apikey" type="button" class="hidden shrink-0 px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 font-black text-[11px] transition">
+          APIキー設定
+        </button>
       </div>
 
       <!-- 出走データ本体 -->
-      <div id="rider-info-body" class="flex flex-col gap-2"></div>
+      <div id="rider-info-body" class="flex flex-col gap-1"></div>
     </section>
 
     <!-- 3. ゴール展開からの自動買い目予想 -->
@@ -538,92 +541,95 @@
       'use strict';
 
       // ==========================================
-      // 定数定義
+      // 定数・カラー定義
       // ==========================================
-      const STORAGE_STATE_KEY = 'keirin_sim_state_v4';
-      const STORAGE_HISTORY_KEY = 'keirin_sim_history_v4';
-      const LOCAL_GEMINI_KEY = 'keirin_sim_gemini_apikey_v1';
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+      const LOCAL_STATE_KEY = 'keirin_sim_state_v4';
+      const LOCAL_HISTORY_KEY = 'keirin_sim_history_v4';
+      const LOCAL_GEMINI_KEY = 'keirin_sim_gemini_api_key';
 
-      // 競輪1〜9番車の公式イメージカラー
-      const RIDER_COLORS = {
-        1: { bg: '#ffffff', text: '#0f172a', border: '#cbd5e1', name: '白' },
-        2: { bg: '#111827', text: '#ffffff', border: '#64748b', name: '黒' },
-        3: { bg: '#dc2626', text: '#ffffff', border: '#fca5a5', name: '赤' },
-        4: { bg: '#2563eb', text: '#ffffff', border: '#93c5fd', name: '青' },
-        5: { bg: '#eab308', text: '#0f172a', border: '#fef08a', name: '黄' },
-        6: { bg: '#16a34a', text: '#ffffff', border: '#86efac', name: '緑' },
-        7: { bg: '#ea580c', text: '#ffffff', border: '#fdba74', name: '橙' },
-        8: { bg: '#ec4899', text: '#ffffff', border: '#f9a8d4', name: '桃' },
-        9: { bg: '#7c3aed', text: '#ffffff', border: '#c4b5fd', name: '紫' }
-      };
-
-      // ライン接続線カラー
-      const LINE_STROKE_COLORS = ['#22d3ee', '#fb923c', '#a3e635', '#f472b6', '#c084fc'];
-
-      // 選手ステータス定義
-      const RIDER_STATUSES = {
-        normal: { label: '通常', badge: '', badgeBg: '' },
-        lead:   { label: '先行', badge: '先行', badgeBg: '#ef4444' },
-        makuri: { label: '捲り', badge: '捲り', badgeBg: '#f59e0b' },
-        sashi:  { label: '差し', badge: '差し', badgeBg: '#06b6d4' },
-        fade:   { label: '失速', badge: '失速', badgeBg: '#64748b' },
-        block:  { label: 'ブロック', badge: '牽制', badgeBg: '#a855f7' }
-      };
-
-      // 展開フェーズ定義
       const PHASES = [
-        { id: 'start',  short: '①初手',   title: '① 初手（周回）' },
-        { id: 'akaban', short: '②赤板',   title: '② 赤板（残り2周）' },
-        { id: 'jan',    short: '③打鐘',   title: '③ 打鐘（ジャン）' },
-        { id: 'hs',     short: '④最終HS', title: '④ 最終ホーム（HS）' },
-        { id: 'bs',     short: '⑤最終BS', title: '⑤ 最終バック（BS）' },
-        { id: 'goal',   short: '⑥ゴール', title: '⑥ ゴール前' }
+        { id: 'start', short: '①初手', title: '① 初手（周回）' },
+        { id: 'akaban', short: '②赤板', title: '② 赤板（残り2周）' },
+        { id: 'dasho', short: '③打鐘', title: '③ 打鐘（ジャン）' },
+        { id: 'final_hs', short: '④最終HS', title: '④ 最終ホーム（残り1周）' },
+        { id: 'final_bs', short: '⑤最終BS', title: '⑤ 最終バック（捲り・番手）' },
+        { id: 'goal', short: '⑥ゴール', title: '⑥ ゴール前（着順予想）' }
       ];
 
+      // 競輪車番カラー（1〜9番車）
+      const RIDER_COLORS = {
+        1: { bg: '#f8fafc', text: '#0f172a', border: '#94a3b8' },
+        2: { bg: '#1e293b', text: '#f8fafc', border: '#64748b' },
+        3: { bg: '#dc2626', text: '#ffffff', border: '#fca5a5' },
+        4: { bg: '#2563eb', text: '#ffffff', border: '#93c5fd' },
+        5: { bg: '#facc15', text: '#0f172a', border: '#fef08a' },
+        6: { bg: '#16a34a', text: '#ffffff', border: '#86efac' },
+        7: { bg: '#f97316', text: '#ffffff', border: '#fdba74' },
+        8: { bg: '#ec4899', text: '#ffffff', border: '#f9a8d4' },
+        9: { bg: '#7c3aed', text: '#ffffff', border: '#c4b5fd' }
+      };
+
+      // ラインごとの色分けカラー
+      const LINE_STROKE_COLORS = [
+        '#38bdf8', // L1: シアン
+        '#fb7185', // L2: ローズ
+        '#34d399', // L3: エメラルド
+        '#fbbf24', // L4: アンバー
+        '#a78bfa', // L5: パープル
+        '#fb923c'  // L6: オレンジ
+      ];
+
+      // 選手ステータスバッジ
+      const STATUS_META = {
+        none: { label: '通常', short: '', cls: 'bg-slate-800 text-slate-300 border-slate-700', badgeBg: '' },
+        lead: { label: '先行', short: '先', cls: 'bg-rose-500/20 text-rose-300 border-rose-500/50', badgeBg: '#e11d48' },
+        makuri: { label: '捲り', short: '捲', cls: 'bg-amber-500/20 text-amber-300 border-amber-500/50', badgeBg: '#d97706' },
+        sashi: { label: '差し', short: '差', cls: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50', badgeBg: '#0284c7' },
+        fade: { label: '失速', short: '失', cls: 'bg-slate-600/40 text-slate-300 border-slate-500', badgeBg: '#475569' },
+        block: { label: 'ブロック', short: 'ブ', cls: 'bg-purple-500/20 text-purple-300 border-purple-500/50', badgeBg: '#7c3aed' }
+      };
+
       // ==========================================
-      // アプリケーション状態
+      // アプリ状態・ランタイム変数
       // ==========================================
-      let state = {
+      const state = {
         riderCount: 9,
         lines: [[1, 2, 3], [4, 5, 6], [7, 8, 9]],
         riderMeta: {},
         raceTitle: '',
-        infoViewMode: 'line', // 'line' | 'number'
-        infoCollapsed: false,
         currentPhaseIndex: 0,
-        moveMode: 'line', // 'line' | 'single'
+        moveMode: 'line',
         selectedRider: 1,
+        scenes: {},
         memo: '',
-        betType: '3tan',       // '3tan' | '2tan' | '3puku'
-        betStrategy: 'auto',   // 'auto' | 'escape' | 'orikaeshi' | 'sashi' | 'mix'
+        betType: '3tan',
+        betStrategy: 'auto',
+        infoViewMode: 'line',
+        infoCollapsed: false,
         activeHistoryId: null,
-        activeHistoryTitle: '',
-        scenes: {}
+        activeHistoryTitle: ''
       };
 
       let historyItems = [];
-      let pendingDeleteHistoryId = null;
+      let modalDraft = {
+        riderCount: 9,
+        lines: [[1, 2, 3], [4, 5, 6], [7, 8, 9]],
+        activeSlotIndex: 0,
+        riderMeta: {},
+        raceTitle: ''
+      };
+      let dragSession = null;
       let isAnimating = false;
       let animTimers = [];
       let isOcrRunning = false;
       let pendingOcrTarget = 'modal';
       let pendingOcrMerge = false;
+      let pendingDeleteHistoryId = null;
       let toastTimer = null;
 
-      // ドラッグ状態管理（丸かぶり防止用の初期位置スナップショットを含む）
-      let dragSession = null;
-
-      // 並び設定モーダルの一時編集状態
-      let modalDraft = {
-        riderCount: 9,
-        lines: [],
-        activeSlotIndex: 0,
-        riderMeta: {},
-        raceTitle: ''
-      };
-
       // ==========================================
-      // DOM参照
+      // DOM要素キャッシュ
       // ==========================================
       const el = {
         headerLineupSummary: document.getElementById('header-lineup-summary'),
@@ -634,32 +640,33 @@
 
         phaseTabs: document.getElementById('phase-tabs'),
         btnPlayAnim: document.getElementById('btn-play-anim'),
-        playBtnLabel: document.getElementById('play-btn-label'),
         playIconSvg: document.getElementById('play-icon-svg'),
+        playBtnLabel: document.getElementById('play-btn-label'),
 
         stagePhaseTitle: document.getElementById('stage-phase-title'),
-        bankStage: document.getElementById('bank-stage'),
-        ridersLayer: document.getElementById('riders-layer'),
-        lineLinksLayer: document.getElementById('line-links-layer'),
-        stageLineLegend: document.getElementById('stage-line-legend'),
         modeLineBtn: document.getElementById('mode-line'),
         modeSingleBtn: document.getElementById('mode-single'),
-        modeHelperText: document.getElementById('mode-helper-text'),
         btnResetScene: document.getElementById('btn-reset-scene'),
+        bankStage: document.getElementById('bank-stage'),
+        stageLineLegend: document.getElementById('stage-line-legend'),
+        lineLinksLayer: document.getElementById('line-links-layer'),
+        ridersLayer: document.getElementById('riders-layer'),
         selectedRiderBar: document.getElementById('selected-rider-bar'),
+        modeHelperText: document.getElementById('mode-helper-text'),
         selectedRiderStats: document.getElementById('selected-rider-stats'),
 
         raceTitleBadge: document.getElementById('race-title-badge'),
         btnDirectOcrNew: document.getElementById('btn-direct-ocr-new'),
         btnDirectOcrMerge: document.getElementById('btn-direct-ocr-merge'),
         directOcrInput: document.getElementById('direct-ocr-input'),
+        btnInfoViewLine: document.getElementById('btn-info-view-line'),
+        btnInfoViewNum: document.getElementById('btn-info-view-num'),
+        btnToggleInfoPanel: document.getElementById('btn-toggle-info-panel'),
         directOcrStatus: document.getElementById('direct-ocr-status'),
         directOcrSpinner: document.getElementById('direct-ocr-spinner'),
         directOcrStatusText: document.getElementById('direct-ocr-status-text'),
         directOcrStatusSub: document.getElementById('direct-ocr-status-sub'),
-        btnInfoViewLine: document.getElementById('btn-info-view-line'),
-        btnInfoViewNum: document.getElementById('btn-info-view-num'),
-        btnToggleInfoPanel: document.getElementById('btn-toggle-info-panel'),
+        btnDirectOpenApiKey: document.getElementById('btn-direct-open-apikey'),
         riderInfoBody: document.getElementById('rider-info-body'),
 
         betDiagnosisBox: document.getElementById('bet-diagnosis-box'),
@@ -667,11 +674,10 @@
 
         liveOrderPhaseLabel: document.getElementById('live-order-phase-label'),
         liveOrderList: document.getElementById('live-order-list'),
-        memoTextarea: document.getElementById('memo-textarea'),
         btnCopySummary: document.getElementById('btn-copy-summary'),
         btnSaveHistoryQuick: document.getElementById('btn-save-history-quick'),
+        memoTextarea: document.getElementById('memo-textarea'),
 
-        // 並び設定モーダル
         lineupModal: document.getElementById('lineup-modal'),
         btnCloseLineup: document.getElementById('btn-close-lineup'),
         btnModalOcrNew: document.getElementById('btn-modal-ocr-new'),
@@ -703,7 +709,6 @@
         btnCancelLineup: document.getElementById('btn-cancel-lineup'),
         btnApplyLineup: document.getElementById('btn-apply-lineup'),
 
-        // 履歴モーダル
         historyModal: document.getElementById('history-modal'),
         btnCloseHistory: document.getElementById('btn-close-history'),
         historyTitleInput: document.getElementById('history-title-input'),
@@ -712,13 +717,12 @@
         historySearchInput: document.getElementById('history-search-input'),
         historyList: document.getElementById('history-list'),
 
-        // トースト
         toastContainer: document.getElementById('toast-container'),
         toastBody: document.getElementById('toast-body')
       };
 
       // ==========================================
-      // ユーティリティ関数
+      // 汎用ユーティリティ
       // ==========================================
       function clamp(val, min, max) {
         return Math.min(max, Math.max(min, val));
@@ -739,50 +743,36 @@
         el.toastBody.className = `px-4 py-2.5 rounded-2xl text-xs font-bold shadow-2xl whitespace-nowrap border ${
           type === 'error'
             ? 'bg-rose-950/95 border-rose-500/60 text-rose-100'
-            : 'bg-slate-900/95 border-cyan-500/50 text-white'
+            : 'bg-slate-900/95 border-cyan-500/40 text-white'
         }`;
         el.toastContainer.classList.remove('opacity-0', 'translate-y-2');
         el.toastContainer.classList.add('opacity-100', 'translate-y-0');
-
         if (toastTimer) clearTimeout(toastTimer);
         toastTimer = setTimeout(() => {
-          el.toastContainer.classList.remove('opacity-100', 'translate-y-0');
           el.toastContainer.classList.add('opacity-0', 'translate-y-2');
-        }, 2500);
+          el.toastContainer.classList.remove('opacity-100', 'translate-y-0');
+        }, 2600);
       }
 
       function copyTextToClipboard(text) {
         try {
           const ta = document.createElement('textarea');
           ta.value = text;
-          ta.setAttribute('readonly', '');
           ta.style.position = 'fixed';
-          ta.style.left = '-9999px';
+          ta.style.top = '-9999px';
           document.body.appendChild(ta);
+          ta.focus();
           ta.select();
-          ta.setSelectionRange(0, text.length);
-          const ok = document.execCommand('copy');
+          document.execCommand('copy');
           document.body.removeChild(ta);
-          if (ok) {
-            showToast('クリップボードにコピーしました！');
-            return true;
-          }
-        } catch (e) {
-          // フォールバックへ
+          showToast('クリップボードにコピーしました！');
+        } catch (err) {
+          showToast('コピーに失敗しました', 'error');
         }
-        showToast('コピーに失敗しました', 'error');
-        return false;
-      }
-
-      function formatLinesText(lines) {
-        return (lines || [])
-          .filter(l => Array.isArray(l) && l.length > 0)
-          .map(l => l.join('-'))
-          .join(' / ');
       }
 
       function formatDateTime(ts) {
-        const d = new Date(ts);
+        const d = new Date(ts || Date.now());
         const mm = String(d.getMonth() + 1).padStart(2, '0');
         const dd = String(d.getDate()).padStart(2, '0');
         const hh = String(d.getHours()).padStart(2, '0');
@@ -790,78 +780,58 @@
         return `${mm}/${dd} ${hh}:${mi}`;
       }
 
-      function cloneRidersMap(map) {
-        const out = {};
-        if (!map || typeof map !== 'object') return out;
-        Object.keys(map).forEach(k => {
-          const r = map[k];
-          if (r) out[Number(k)] = { x: Number(r.x), y: Number(r.y), status: r.status || 'normal' };
-        });
-        return out;
-      }
-
-      function findRiderLineInfo(num) {
-        for (let i = 0; i < state.lines.length; i++) {
-          const idx = state.lines[i].indexOf(num);
-          if (idx !== -1) {
-            return { lineIndex: i, indexInLine: idx, line: state.lines[i] };
-          }
-        }
-        return { lineIndex: -1, indexInLine: -1, line: [num] };
-      }
-
-      // ==========================================
-      // iPhone ホーム画面用オリジナルアイコン生成
-      // ==========================================
       function generateAppleTouchIcon() {
         try {
-          const canvas = document.createElement('canvas');
-          canvas.width = 180;
-          canvas.height = 180;
-          const ctx = canvas.getContext('2d');
+          const link = document.getElementById('apple-touch-icon-link');
+          if (!link) return;
+          const c = document.createElement('canvas');
+          c.width = 180;
+          c.height = 180;
+          const ctx = c.getContext('2d');
           if (!ctx) return;
 
-          // 背景グラデーション
-          const bg = ctx.createLinearGradient(0, 0, 180, 180);
-          bg.addColorStop(0, '#0f172a');
-          bg.addColorStop(1, '#020617');
-          ctx.fillStyle = bg;
+          const grad = ctx.createLinearGradient(0, 0, 180, 180);
+          grad.addColorStop(0, '#0f172a');
+          grad.addColorStop(1, '#020617');
+          ctx.fillStyle = grad;
           ctx.fillRect(0, 0, 180, 180);
 
           // バンク楕円
           ctx.strokeStyle = '#38bdf8';
-          ctx.lineWidth = 6;
+          ctx.lineWidth = 8;
           ctx.beginPath();
-          ctx.ellipse(90, 92, 68, 42, -0.18, 0, Math.PI * 2);
+          ctx.ellipse(90, 96, 66, 38, 0, 0, Math.PI * 2);
           ctx.stroke();
 
-          // 3車番ドット（1・3・4）
-          const badges = [
-            { x: 54, y: 74, bg: '#ffffff', fg: '#0f172a', n: '1' },
-            { x: 92, y: 92, bg: '#dc2626', fg: '#ffffff', n: '3' },
-            { x: 130, y: 110, bg: '#2563eb', fg: '#ffffff', n: '4' }
+          // 車番トークン3つ
+          const tokens = [
+            { x: 52, y: 74, bg: '#f8fafc', fg: '#0f172a', n: '1' },
+            { x: 90, y: 66, bg: '#dc2626', fg: '#ffffff', n: '3' },
+            { x: 128, y: 74, bg: '#2563eb', fg: '#ffffff', n: '4' }
           ];
-          badges.forEach(b => {
-            ctx.fillStyle = b.bg;
+          tokens.forEach(t => {
+            ctx.fillStyle = t.bg;
             ctx.beginPath();
-            ctx.arc(b.x, b.y, 20, 0, Math.PI * 2);
+            ctx.arc(t.x, t.y, 19, 0, Math.PI * 2);
             ctx.fill();
-            ctx.fillStyle = b.fg;
+            ctx.fillStyle = t.fg;
             ctx.font = '900 22px sans-serif';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(b.n, b.x, b.y + 1);
+            ctx.fillText(t.n, t.x, t.y + 1);
           });
 
-          const link = document.getElementById('apple-touch-icon-link');
-          if (link) link.href = canvas.toDataURL('image/png');
-        } catch (e) {
-          // アイコン生成失敗は無視
-        }
+          ctx.fillStyle = '#38bdf8';
+          ctx.font = '900 22px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('競輪シミュ', 90, 152);
+
+          link.href = c.toDataURL('image/png');
+        } catch (e) { /* ignore */ }
       }
 
       // ==========================================
-      // 選手メタ情報の正規化
+      // 選手メタ情報ヘルパー
       // ==========================================
       function createEmptyRiderMeta() {
         return {
@@ -885,21 +855,22 @@
         };
       }
 
-      function getNormalizedRiderMeta(metaObj, num) {
-        return { ...createEmptyRiderMeta(), ...(metaObj && metaObj[num] ? metaObj[num] : {}) };
+      function getNormalizedRiderMeta(metaMap, num) {
+        const base = createEmptyRiderMeta();
+        const raw = metaMap && metaMap[num];
+        if (!raw || typeof raw !== 'object') return base;
+        return { ...base, ...raw };
       }
 
-      function hasAnyRiderRichData(metaMap, count) {
-        for (let n = 1; n <= count; n++) {
-          const m = metaMap && metaMap[n];
-          if (!m) continue;
+      function hasAnyRiderRichData(metaMap, riderCount) {
+        if (!metaMap) return false;
+        for (let n = 1; n <= riderCount; n++) {
+          const m = getNormalizedRiderMeta(metaMap, n);
           if (
-            m.name || m.score || m.style || m.b || m.h || m.s ||
-            (m.nige !== '' && m.nige !== undefined) ||
-            (m.makuri !== '' && m.makuri !== undefined) ||
-            (m.sashi !== '' && m.sashi !== undefined) ||
-            (m.mark !== '' && m.mark !== undefined) ||
-            (m.first !== '' && m.first !== undefined) ||
+            m.name || m.style || m.score || m.aiMark ||
+            m.s !== '' || m.h !== '' || m.b !== '' ||
+            m.nige !== '' || m.makuri !== '' || m.sashi !== '' || m.mark !== '' ||
+            m.first !== '' || m.second !== '' || m.third !== '' || m.out !== '' ||
             m.winRate || m.recentFinishes
           ) {
             return true;
@@ -909,303 +880,901 @@
       }
 
       // ==========================================
-      // 初期隊列の生成 ＆ シーン初期化
+      // ライン・隊列生成ヘルパー
       // ==========================================
+      function formatLinesText(lines) {
+        if (!Array.isArray(lines) || lines.length === 0) return '-';
+        return lines.filter(l => Array.isArray(l) && l.length > 0).map(l => l.join('-')).join(' / ');
+      }
+
+      function findRiderLineInfo(num) {
+        for (let li = 0; li < state.lines.length; li++) {
+          const line = state.lines[li];
+          const idx = line.indexOf(num);
+          if (idx !== -1) {
+            return { lineIndex: li, indexInLine: idx, line };
+          }
+        }
+        return { lineIndex: -1, indexInLine: -1, line: [num] };
+      }
+
+      function cloneRidersMap(ridersMap) {
+        const out = {};
+        if (!ridersMap) return out;
+        Object.keys(ridersMap).forEach(k => {
+          out[k] = { ...ridersMap[k] };
+        });
+        return out;
+      }
+
+      // 初期隊列を生成（ラインごとに視認しやすい間隔・わずかな段差で配置）
       function createInitialFormation(lines, riderCount) {
         const riders = {};
-        const flatOrder = [];
-        const safeLines = (lines || []).filter(l => Array.isArray(l) && l.length > 0);
+        const validLines = (Array.isArray(lines) && lines.length > 0)
+          ? lines.filter(l => Array.isArray(l) && l.length > 0)
+          : (riderCount === 7 ? [[1, 2, 3], [4, 5], [6, 7]] : [[1, 2, 3], [4, 5, 6], [7, 8, 9]]);
 
-        safeLines.forEach((line, lineIdx) => {
+        const totalLines = validLines.length;
+        const totalRiders = validLines.reduce((acc, l) => acc + l.length, 0) || riderCount;
+
+        // X方向（左が先頭）の配置幅を計算
+        const startX = 0.13;
+        const endX = 0.90;
+        const spanX = endX - startX;
+        const lineGapUnits = 0.55;
+        const totalUnits = Math.max(1, (totalRiders - 1) + Math.max(0, totalLines - 1) * lineGapUnits);
+        const unitStep = spanX / totalUnits;
+
+        // ラインごとに見分けやすいYレーン（内コース中心に少し段差）
+        const laneOffsets = [0.72, 0.54, 0.36, 0.24, 0.63, 0.45];
+
+        let cursorUnit = 0;
+        validLines.forEach((line, lineIdx) => {
+          const baseY = laneOffsets[lineIdx % laneOffsets.length];
           line.forEach((num, idxInLine) => {
-            flatOrder.push({ num, lineIdx, idxInLine });
+            const x = clamp(startX + cursorUnit * unitStep, 0.08, 0.93);
+            const y = clamp(baseY + (idxInLine % 2 === 0 ? 0 : 0.015), 0.15, 0.86);
+            riders[num] = {
+              x,
+              y,
+              status: 'none'
+            };
+            cursorUnit += 1;
           });
+          cursorUnit += lineGapUnits;
         });
 
-        // 未配置の車番があれば末尾に追加
-        const placed = new Set(flatOrder.map(x => x.num));
+        // 万が一欠けている車番があれば補完
         for (let n = 1; n <= riderCount; n++) {
-          if (!placed.has(n)) {
-            flatOrder.push({ num: n, lineIdx: safeLines.length, idxInLine: 0 });
+          if (!riders[n]) {
+            riders[n] = { x: clamp(0.15 + (n - 1) * 0.08, 0.08, 0.93), y: 0.72, status: 'none' };
           }
         }
 
-        // 左（先頭）から右（後方）へ横一列で見やすく配置
-        // ラインの切れ目だけ少し間隔を空け、イン寄りレーンに揃える
-        const totalSlots = flatOrder.length;
-        const lineGaps = Math.max(0, safeLines.length - 1);
-        const startX = 0.11;
-        const endX = 0.90;
-        const gapWeight = 0.45;
-        const denom = Math.max(1, (totalSlots - 1) + lineGaps * gapWeight);
-        const step = (endX - startX) / denom;
-
-        let cursor = startX;
-        flatOrder.forEach((item, idx) => {
-          if (idx > 0) {
-            const prev = flatOrder[idx - 1];
-            cursor += step * (prev.lineIdx !== item.lineIdx ? (1 + gapWeight) : 1);
-          }
-          // ラインごとにわずかに段差をつけて見分けやすく配置
-          const laneY = 0.72 - (item.lineIdx % 3) * 0.14;
-          riders[item.num] = {
-            x: clamp(cursor, 0.07, 0.93),
-            y: clamp(laneY, 0.16, 0.84),
-            status: 'normal'
-          };
-        });
-
-        resolveRiderOverlaps(riders, new Set());
-        return riders;
+        return resolveRiderOverlaps(riders, []);
       }
 
       function resetAllScenesFromLineup() {
-        const base = createInitialFormation(state.lines, state.riderCount);
+        const initForm = createInitialFormation(state.lines, state.riderCount);
         state.scenes = {};
         PHASES.forEach((p, idx) => {
           state.scenes[p.id] = {
             edited: idx === 0,
-            riders: cloneRidersMap(base)
+            riders: cloneRidersMap(initForm)
           };
         });
         state.currentPhaseIndex = 0;
         state.selectedRider = (state.lines[0] && state.lines[0][0]) || 1;
       }
 
-      function getStageDimensions() {
-        const rect = el.bankStage ? el.bankStage.getBoundingClientRect() : null;
-        const w = rect && rect.width > 50 ? rect.width : Math.min(window.innerWidth - 24, 960);
-        const h = rect && rect.height > 50 ? rect.height : 280;
-        return { w, h };
-      }
-
       // ==========================================
       // 丸かぶり防止（衝突回避ロジック）
       // ==========================================
-      function resolveRiderOverlaps(ridersMap, lockedSet = new Set()) {
-        const { w, h } = getStageDimensions();
-        const isSmall = w < 520;
-        const minDistPx = isSmall ? 32 : 42;
-        const nums = Object.keys(ridersMap).map(Number);
+      function getStageSize() {
+        const w = (el.bankStage && el.bankStage.clientWidth) || 640;
+        const h = (el.bankStage && el.bankStage.clientHeight) || 280;
+        return { w, h };
+      }
 
-        for (let iter = 0; iter < 12; iter++) {
-          let moved = false;
+      function getTokenDiameterPx() {
+        const { w } = getStageSize();
+        return w < 440 ? 34 : 40;
+      }
+
+      function resolveRiderOverlaps(ridersMap, pinnedNums = []) {
+        const { w, h } = getStageSize();
+        const pinnedSet = new Set((pinnedNums || []).map(Number));
+        const nums = Object.keys(ridersMap)
+          .map(Number)
+          .filter(n => n >= 1 && n <= state.riderCount && ridersMap[n]);
+
+        const minDistPx = getTokenDiameterPx() * 0.94;
+        const minX = 0.07;
+        const maxX = 0.94;
+        const minY = 0.13;
+        const maxY = 0.88;
+
+        for (let iter = 0; iter < 8; iter++) {
+          let movedAny = false;
           for (let i = 0; i < nums.length; i++) {
             for (let j = i + 1; j < nums.length; j++) {
               const aNum = nums[i];
               const bNum = nums[j];
               const a = ridersMap[aNum];
               const b = ridersMap[bNum];
-              if (!a || !b) continue;
-
               const dxPx = (b.x - a.x) * w;
               const dyPx = (b.y - a.y) * h;
-              const distPx = Math.hypot(dxPx, dyPx);
+              let dist = Math.hypot(dxPx, dyPx);
 
-              if (distPx < minDistPx) {
-                moved = true;
-                const overlap = minDistPx - distPx + 1.5;
-                let nx = 0;
-                let ny = -1;
-                if (distPx > 0.5) {
-                  nx = dxPx / distPx;
-                  ny = dyPx / distPx;
-                } else {
-                  // 完全一致時は上下または左右にずらす
-                  const angle = ((aNum + bNum) % 2 === 0 ? -1 : 1) * (Math.PI / 2.4);
+              if (dist < minDistPx) {
+                movedAny = true;
+                let nx, ny;
+                if (dist < 0.5) {
+                  // 完全一致している場合は車番差で決定論的にずらす
+                  const angle = ((aNum * 37 + bNum * 17) % 360) * (Math.PI / 180);
                   nx = Math.cos(angle);
                   ny = Math.sin(angle);
+                  dist = 0.5;
+                } else {
+                  nx = dxPx / dist;
+                  ny = dyPx / dist;
                 }
 
-                const aLocked = lockedSet.has(aNum);
-                const bLocked = lockedSet.has(bNum);
+                const pushPx = (minDistPx - dist) + 0.5;
+                const aPinned = pinnedSet.has(aNum);
+                const bPinned = pinnedSet.has(bNum);
 
-                if (aLocked && !bLocked) {
-                  b.x = clamp(b.x + (nx * overlap) / w, 0.05, 0.95);
-                  b.y = clamp(b.y + (ny * overlap) / h, 0.12, 0.88);
-                } else if (!aLocked && bLocked) {
-                  a.x = clamp(a.x - (nx * overlap) / w, 0.05, 0.95);
-                  a.y = clamp(a.y - (ny * overlap) / h, 0.12, 0.88);
-                } else if (!aLocked && !bLocked) {
-                  const half = overlap * 0.5;
-                  a.x = clamp(a.x - (nx * half) / w, 0.05, 0.95);
-                  a.y = clamp(a.y - (ny * half) / h, 0.12, 0.88);
-                  b.x = clamp(b.x + (nx * half) / w, 0.05, 0.95);
-                  b.y = clamp(b.y + (ny * half) / h, 0.12, 0.88);
+                if (aPinned && !bPinned) {
+                  b.x = clamp(b.x + (nx * pushPx) / w, minX, maxX);
+                  b.y = clamp(b.y + (ny * pushPx) / h, minY, maxY);
+                } else if (!aPinned && bPinned) {
+                  a.x = clamp(a.x - (nx * pushPx) / w, minX, maxX);
+                  a.y = clamp(a.y - (ny * pushPx) / h, minY, maxY);
+                } else {
+                  const half = pushPx * 0.5;
+                  a.x = clamp(a.x - (nx * half) / w, minX, maxX);
+                  a.y = clamp(a.y - (ny * half) / h, minY, maxY);
+                  b.x = clamp(b.x + (nx * half) / w, minX, maxX);
+                  b.y = clamp(b.y + (ny * half) / h, minY, maxY);
                 }
               }
             }
           }
-          if (!moved) break;
+          if (!movedAny) break;
         }
+
+        return ridersMap;
       }
 
       // ==========================================
-      // 状態のスナップショット保存・復元（端末内保存）
+      // 状態・履歴の保存と復元（localStorage）
       // ==========================================
       function buildSnapshotPayload() {
-        const scenesCopy = {};
-        PHASES.forEach(p => {
-          const sc = state.scenes[p.id];
-          scenesCopy[p.id] = {
-            edited: Boolean(sc && sc.edited),
-            riders: cloneRidersMap(sc ? sc.riders : {})
-          };
-        });
         return {
           riderCount: state.riderCount,
           lines: state.lines.map(l => [...l]),
           riderMeta: JSON.parse(JSON.stringify(state.riderMeta || {})),
           raceTitle: state.raceTitle || '',
-          infoViewMode: state.infoViewMode || 'line',
           currentPhaseIndex: state.currentPhaseIndex,
           moveMode: state.moveMode,
-          selectedRider: state.selectedRider,
+          scenes: JSON.parse(JSON.stringify(state.scenes || {})),
           memo: state.memo || '',
           betType: state.betType || '3tan',
           betStrategy: state.betStrategy || 'auto',
-          activeHistoryId: state.activeHistoryId || null,
-          activeHistoryTitle: state.activeHistoryTitle || '',
-          scenes: scenesCopy
+          infoViewMode: state.infoViewMode || 'line'
         };
       }
 
       function applySnapshotPayload(payload) {
         if (!payload || typeof payload !== 'object') return false;
-        const count = Number(payload.riderCount) === 7 ? 7 : 9;
-        const validLines = Array.isArray(payload.lines)
-          ? payload.lines
-              .map(l => Array.isArray(l) ? l.map(Number).filter(n => n >= 1 && n <= count) : [])
-              .filter(l => l.length > 0)
-          : [];
-        if (validLines.length === 0) return false;
-
-        state.riderCount = count;
-        state.lines = validLines;
-        state.riderMeta = (payload.riderMeta && typeof payload.riderMeta === 'object') ? payload.riderMeta : {};
-        state.raceTitle = String(payload.raceTitle || '');
-        state.infoViewMode = payload.infoViewMode === 'number' ? 'number' : 'line';
+        const rc = payload.riderCount === 7 ? 7 : 9;
+        state.riderCount = rc;
+        state.lines = Array.isArray(payload.lines) && payload.lines.length > 0
+          ? payload.lines.map(l => l.map(Number).filter(n => n >= 1 && n <= rc)).filter(l => l.length > 0)
+          : (rc === 7 ? [[1, 2, 3], [4, 5], [6, 7]] : [[1, 2, 3], [4, 5, 6], [7, 8, 9]]);
+        state.riderMeta = payload.riderMeta && typeof payload.riderMeta === 'object' ? payload.riderMeta : {};
+        state.raceTitle = typeof payload.raceTitle === 'string' ? payload.raceTitle : '';
         state.currentPhaseIndex = clamp(Number(payload.currentPhaseIndex) || 0, 0, PHASES.length - 1);
         state.moveMode = payload.moveMode === 'single' ? 'single' : 'line';
-        state.selectedRider = clamp(Number(payload.selectedRider) || validLines[0][0] || 1, 1, count);
-        state.memo = String(payload.memo || '');
+        state.memo = typeof payload.memo === 'string' ? payload.memo : '';
         state.betType = ['3tan', '2tan', '3puku'].includes(payload.betType) ? payload.betType : '3tan';
         state.betStrategy = ['auto', 'escape', 'orikaeshi', 'sashi', 'mix'].includes(payload.betStrategy) ? payload.betStrategy : 'auto';
-        state.activeHistoryId = payload.activeHistoryId || null;
-        state.activeHistoryTitle = String(payload.activeHistoryTitle || '');
+        state.infoViewMode = payload.infoViewMode === 'number' ? 'number' : 'line';
 
-        const baseFormation = createInitialFormation(state.lines, state.riderCount);
+        const fallbackForm = createInitialFormation(state.lines, state.riderCount);
         state.scenes = {};
         PHASES.forEach((p, idx) => {
-          const incoming = payload.scenes && payload.scenes[p.id];
-          if (incoming && incoming.riders && Object.keys(incoming.riders).length >= count) {
+          const savedScene = payload.scenes && payload.scenes[p.id];
+          if (savedScene && savedScene.riders && Object.keys(savedScene.riders).length >= rc) {
             state.scenes[p.id] = {
-              edited: Boolean(incoming.edited),
-              riders: cloneRidersMap(incoming.riders)
+              edited: Boolean(savedScene.edited),
+              riders: cloneRidersMap(savedScene.riders)
             };
           } else {
             state.scenes[p.id] = {
               edited: idx === 0,
-              riders: cloneRidersMap(baseFormation)
+              riders: cloneRidersMap(fallbackForm)
             };
           }
         });
+        state.selectedRider = (state.lines[0] && state.lines[0][0]) || 1;
         return true;
       }
 
       function saveStateToStorage() {
         try {
-          localStorage.setItem(STORAGE_STATE_KEY, JSON.stringify(buildSnapshotPayload()));
-        } catch (e) {
-          // プライベートブラウズ等の保存失敗は無視
-        }
+          const data = {
+            ...buildSnapshotPayload(),
+            activeHistoryId: state.activeHistoryId,
+            activeHistoryTitle: state.activeHistoryTitle
+          };
+          localStorage.setItem(LOCAL_STATE_KEY, JSON.stringify(data));
+        } catch (e) { /* ignore */ }
       }
 
       function loadStateFromStorage() {
         try {
-          const raw = localStorage.getItem(STORAGE_STATE_KEY);
+          const raw = localStorage.getItem(LOCAL_STATE_KEY);
           if (!raw) return false;
           const parsed = JSON.parse(raw);
-          return applySnapshotPayload(parsed);
+          if (!applySnapshotPayload(parsed)) return false;
+          state.activeHistoryId = parsed.activeHistoryId || null;
+          state.activeHistoryTitle = parsed.activeHistoryTitle || '';
+          return true;
         } catch (e) {
           return false;
         }
       }
 
-      function updateHistoryCountBadge() {
+      function updateHistoryBadge() {
         if (!el.historyCountBadge) return;
-        const cnt = historyItems.length;
-        el.historyCountBadge.textContent = String(cnt);
-        el.historyCountBadge.classList.toggle('hidden', cnt === 0);
+        const count = historyItems.length;
+        el.historyCountBadge.textContent = String(count);
+        el.historyCountBadge.classList.toggle('hidden', count === 0);
       }
 
       function saveHistoryToStorage() {
         try {
-          localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(historyItems));
-        } catch (e) {
-          // ignore
-        }
-        updateHistoryCountBadge();
+          localStorage.setItem(LOCAL_HISTORY_KEY, JSON.stringify(historyItems.slice(0, 60)));
+        } catch (e) { /* ignore */ }
+        updateHistoryBadge();
       }
 
       function loadHistoryFromStorage() {
         try {
-          const raw = localStorage.getItem(STORAGE_HISTORY_KEY);
-          const parsed = raw ? JSON.parse(raw) : [];
-          historyItems = Array.isArray(parsed) ? parsed : [];
+          const raw = localStorage.getItem(LOCAL_HISTORY_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) historyItems = parsed;
+          }
         } catch (e) {
           historyItems = [];
         }
-        updateHistoryCountBadge();
+        updateHistoryBadge();
       }
 
       // ==========================================
-      // 画面全体・タブ・モード・ライン凡例の描画
+      // Gemini APIキー ＆ 出走表スクショAI解析
       // ==========================================
+      function getSavedGeminiApiKey() {
+        try {
+          return (localStorage.getItem(LOCAL_GEMINI_KEY) || '').trim();
+        } catch (e) {
+          return '';
+        }
+      }
+
+      function updateApiKeyUiState() {
+        const key = getSavedGeminiApiKey();
+        if (el.ocrApiKeyInput) el.ocrApiKeyInput.value = key;
+        if (el.ocrApiKeyState) {
+          el.ocrApiKeyState.textContent = key
+            ? `保存済み（末尾: ...${key.slice(-4)}）`
+            : '未設定（プレビュー環境では未設定のまま利用できます）';
+          el.ocrApiKeyState.className = `text-[11px] ${key ? 'text-emerald-400 font-bold' : 'text-slate-400'}`;
+        }
+      }
+
+      function openApiKeySettings() {
+        openLineupModal();
+        if (el.ocrApiKeyDetails) {
+          el.ocrApiKeyDetails.open = true;
+          el.ocrApiKeyDetails.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }
+
+      async function prepareImageForOcr(file) {
+        const maxSide = 1280;
+        const previewUrl = URL.createObjectURL(file);
+
+        const toBase64Fallback = () => new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const dataUrl = String(reader.result || '');
+            const idx = dataUrl.indexOf(',');
+            resolve({
+              mimeType: file.type || 'image/jpeg',
+              data: idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl,
+              previewUrl
+            });
+          };
+          reader.onerror = () => reject(new Error('画像の読み込みに失敗しました'));
+          reader.readAsDataURL(file);
+        });
+
+        try {
+          let bitmap = null;
+          let imgEl = null;
+          let srcW = 0;
+          let srcH = 0;
+
+          if (typeof createImageBitmap === 'function') {
+            try {
+              bitmap = await createImageBitmap(file);
+              srcW = bitmap.width;
+              srcH = bitmap.height;
+            } catch (e) {
+              bitmap = null;
+            }
+          }
+
+          if (!bitmap) {
+            imgEl = await new Promise((resolve, reject) => {
+              const img = new Image();
+              img.onload = () => resolve(img);
+              img.onerror = () => reject(new Error('image load failed'));
+              img.src = previewUrl;
+            });
+            srcW = imgEl.naturalWidth || imgEl.width;
+            srcH = imgEl.naturalHeight || imgEl.height;
+          }
+
+          if (!srcW || !srcH) return toBase64Fallback();
+
+          const scale = Math.min(1, maxSide / Math.max(srcW, srcH));
+          const dstW = Math.max(1, Math.round(srcW * scale));
+          const dstH = Math.max(1, Math.round(srcH * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = dstW;
+          canvas.height = dstH;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return toBase64Fallback();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, dstW, dstH);
+          if (bitmap) {
+            ctx.drawImage(bitmap, 0, 0, dstW, dstH);
+            if (typeof bitmap.close === 'function') bitmap.close();
+          } else if (imgEl) {
+            ctx.drawImage(imgEl, 0, 0, dstW, dstH);
+          }
+
+          const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+          const commaIdx = jpegDataUrl.indexOf(',');
+          return {
+            mimeType: 'image/jpeg',
+            data: commaIdx >= 0 ? jpegDataUrl.slice(commaIdx + 1) : jpegDataUrl,
+            previewUrl
+          };
+        } catch (err) {
+          return toBase64Fallback();
+        }
+      }
+
+      function safeParseGeminiJson(rawText) {
+        const cleaned = String(rawText || '')
+          .replace(/^```json\s*/i, '')
+          .replace(/^```\s*/i, '')
+          .replace(/```\s*$/i, '')
+          .trim();
+        try {
+          return JSON.parse(cleaned);
+        } catch (e) {
+          const firstBrace = cleaned.indexOf('{');
+          const lastBrace = cleaned.lastIndexOf('}');
+          if (firstBrace !== -1 && lastBrace > firstBrace) {
+            return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+          }
+          throw new Error('AI応答のJSON解析に失敗しました');
+        }
+      }
+
+      async function callGeminiWithRetry(apiUrl, payload) {
+        const delays = [1000, 2000, 4000];
+        let lastErr = null;
+        for (let attempt = 0; attempt <= delays.length; attempt++) {
+          const res = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          if (res.ok) {
+            return await res.json();
+          }
+
+          let errMsg = `HTTP ${res.status}`;
+          try {
+            const errJson = await res.json();
+            if (errJson?.error?.message) errMsg = errJson.error.message;
+          } catch (e) { /* ignore */ }
+
+          const err = new Error(errMsg);
+          err.status = res.status;
+          if (res.status === 401 || res.status === 403 || /API_KEY_INVALID|API key not valid/i.test(errMsg)) {
+            err.isAuth = true;
+            throw err;
+          }
+          if (res.status === 404 || (res.status === 400 && /model|not found|unsupported/i.test(errMsg))) {
+            err.isModelError = true;
+            throw err;
+          }
+          lastErr = err;
+          if ((res.status === 429 || res.status >= 500) && attempt < delays.length) {
+            await new Promise(r => setTimeout(r, delays[attempt]));
+            continue;
+          }
+          throw err;
+        }
+        throw lastErr || new Error('API通信に失敗しました');
+      }
+
+      async function extractRaceDataFromImages(preparedImages) {
+        const apiKey = getSavedGeminiApiKey();
+        const promptText = [
+          '日本の競輪の出走表・並び予想スクリーンショット（1〜複数枚）から情報を抽出し、必ず指定のJSON形式のみを返してください。',
+          '画像に存在しない項目は空文字""にしてください（推測で埋めないでください）。',
+          '並び予想欄（例: ← 6 3 ・ 4 2 7 ・ 1 5）は左が先頭のライン構成として二次元配列 lines（例: [[6,3],[4,2,7],[1,5]]）にしてください。',
+          '複数枚ある場合は同一車番の情報を1つに統合してください（例: 1枚目の得点・脚質・S/H/Bと、2枚目の逃/捲/差/マ・1着/2着/3着/着外・勝率・直近成績を統合）。',
+          '出力JSONスキーマ:',
+          '{',
+          '  "raceTitle": "レース名・バンク・グレード等（例: S級特選 5周）",',
+          '  "riderCount": 7 または 9,',
+          '  "lines": [[6, 3], [4, 2, 7], [1, 5]],',
+          '  "riders": [',
+          '    {',
+          '      "number": 1,',
+          '      "name": "選手名",',
+          '      "style": "逃" | "両" | "追" | "",',
+          '      "score": "102.16",',
+          '      "aiMark": "◎" | "○" | "▲" | "△" | "×" | "",',
+          '      "s": "2", "h": "12", "b": "12",',
+          '      "nige": "3", "makuri": "4", "sashi": "0", "mark": "2",',
+          '      "first": "2", "second": "7", "third": "2", "out": "19",',
+          '      "winRate": "6.6",',
+          '      "recentFinishes": "1-2-4"',
+          '    }',
+          '  ]',
+          '}'
+        ].join('\n');
+
+        const parts = [{ text: promptText }];
+        preparedImages.forEach(img => {
+          parts.push({
+            inlineData: {
+              mimeType: img.mimeType,
+              data: img.data
+            }
+          });
+        });
+
+        const payload = {
+          contents: [{ role: 'user', parts }],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            temperature: 0.1
+          }
+        };
+
+        const modelsToTry = ['gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-2.0-flash'];
+        let lastErr = null;
+
+        for (const model of modelsToTry) {
+          const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          try {
+            const json = await callGeminiWithRetry(apiUrl, payload);
+            const partsOut = json?.candidates?.[0]?.content?.parts || [];
+            const textPart = partsOut.find(p => typeof p.text === 'string' && p.text.trim()) || partsOut[0];
+            if (!textPart || !textPart.text) {
+              throw new Error('AIから有効なテキスト応答が得られませんでした');
+            }
+            return safeParseGeminiJson(textPart.text);
+          } catch (err) {
+            lastErr = err;
+            if (err.isAuth) throw err;
+            if (err.isModelError) continue;
+            throw err;
+          }
+        }
+        throw lastErr || new Error('利用可能なGeminiモデルに接続できませんでした');
+      }
+
+      // ==========================================
+      // バンクステージ描画（ラインSVG ＆ 選手トークン）
+      // ==========================================
+      function renderStageLineLegend() {
+        if (!el.stageLineLegend) return;
+        el.stageLineLegend.innerHTML = '';
+        state.lines.forEach((line, idx) => {
+          if (!line || line.length === 0) return;
+          const color = line.length > 1
+            ? LINE_STROKE_COLORS[idx % LINE_STROKE_COLORS.length]
+            : '#94a3b8';
+          const pill = document.createElement('div');
+          pill.className = 'px-1.5 py-0.5 rounded-md bg-slate-950/80 border text-[10px] font-mono font-black flex items-center gap-1 shadow';
+          pill.style.borderColor = `${color}88`;
+          pill.innerHTML = `
+            <span class="w-2 h-2 rounded-full shrink-0" style="background:${color}"></span>
+            <span style="color:${color}">${line.join('-')}</span>
+          `;
+          el.stageLineLegend.appendChild(pill);
+        });
+      }
+
+      function renderLineLinks(ridersMap) {
+        const svg = el.lineLinksLayer;
+        if (!svg) return;
+        const { w, h } = getStageSize();
+        svg.setAttribute('width', String(w));
+        svg.setAttribute('height', String(h));
+        svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+
+        while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+        const tokenD = getTokenDiameterPx();
+
+        state.lines.forEach((line, lineIdx) => {
+          if (!line || line.length < 2) return;
+          const strokeColor = LINE_STROKE_COLORS[lineIdx % LINE_STROKE_COLORS.length];
+
+          // 1. 各選手背後のライン色ハロー（近接していてもライン識別が可能）
+          line.forEach(num => {
+            const r = ridersMap[num];
+            if (!r) return;
+            const halo = document.createElementNS(SVG_NS, 'circle');
+            halo.setAttribute('cx', String(r.x * w));
+            halo.setAttribute('cy', String(r.y * h));
+            halo.setAttribute('r', String(tokenD * 0.64));
+            halo.setAttribute('fill', strokeColor);
+            halo.setAttribute('fill-opacity', '0.24');
+            halo.setAttribute('stroke', strokeColor);
+            halo.setAttribute('stroke-opacity', '0.55');
+            halo.setAttribute('stroke-width', '1.5');
+            svg.appendChild(halo);
+          });
+
+          // 2. 選手間の接続帯＋接続線（距離が離れすぎたら千切れ点線）
+          for (let i = 0; i < line.length - 1; i++) {
+            const a = ridersMap[line[i]];
+            const b = ridersMap[line[i + 1]];
+            if (!a || !b) continue;
+
+            const x1 = a.x * w;
+            const y1 = a.y * h;
+            const x2 = b.x * w;
+            const y2 = b.y * h;
+            const distPx = Math.hypot(x2 - x1, y2 - y1);
+            const isDetached = distPx > Math.max(125, w * 0.28);
+
+            // ライン帯（発光カプセルリボン）
+            if (!isDetached) {
+              const ribbon = document.createElementNS(SVG_NS, 'line');
+              ribbon.setAttribute('x1', String(x1));
+              ribbon.setAttribute('y1', String(y1));
+              ribbon.setAttribute('x2', String(x2));
+              ribbon.setAttribute('y2', String(y2));
+              ribbon.setAttribute('stroke', strokeColor);
+              ribbon.setAttribute('stroke-opacity', '0.26');
+              ribbon.setAttribute('stroke-width', String(Math.round(tokenD * 0.85)));
+              ribbon.setAttribute('stroke-linecap', 'round');
+              svg.appendChild(ribbon);
+            }
+
+            // 暗い縁取り線（コントラスト確保）
+            const outline = document.createElementNS(SVG_NS, 'line');
+            outline.setAttribute('x1', String(x1));
+            outline.setAttribute('y1', String(y1));
+            outline.setAttribute('x2', String(x2));
+            outline.setAttribute('y2', String(y2));
+            outline.setAttribute('stroke', '#020617');
+            outline.setAttribute('stroke-opacity', '0.85');
+            outline.setAttribute('stroke-width', isDetached ? '5' : '7');
+            outline.setAttribute('stroke-linecap', 'round');
+            if (isDetached) outline.setAttribute('stroke-dasharray', '6 6');
+            svg.appendChild(outline);
+
+            // メイン色接続線
+            const link = document.createElementNS(SVG_NS, 'line');
+            link.setAttribute('x1', String(x1));
+            link.setAttribute('y1', String(y1));
+            link.setAttribute('x2', String(x2));
+            link.setAttribute('y2', String(y2));
+            link.setAttribute('stroke', strokeColor);
+            link.setAttribute('stroke-opacity', isDetached ? '0.65' : '0.95');
+            link.setAttribute('stroke-width', isDetached ? '2.5' : '4');
+            link.setAttribute('stroke-linecap', 'round');
+            if (isDetached) link.setAttribute('stroke-dasharray', '6 6');
+            svg.appendChild(link);
+          }
+        });
+      }
+
+      function renderStageRiders(ridersMap, isAnim = false) {
+        if (!el.ridersLayer) return;
+        renderLineLinks(ridersMap);
+        renderStageLineLegend();
+
+        const tokenD = getTokenDiameterPx();
+        const existingNodes = {};
+        el.ridersLayer.querySelectorAll('.rider-token').forEach(node => {
+          existingNodes[Number(node.dataset.num)] = node;
+        });
+
+        // 不要な車番トークンを削除（9車→7車切替時など）
+        Object.keys(existingNodes).forEach(k => {
+          const n = Number(k);
+          if (n > state.riderCount || !ridersMap[n]) {
+            existingNodes[n].remove();
+            delete existingNodes[n];
+          }
+        });
+
+        for (let num = 1; num <= state.riderCount; num++) {
+          const r = ridersMap[num];
+          if (!r) continue;
+
+          const color = RIDER_COLORS[num] || RIDER_COLORS[1];
+          const meta = getNormalizedRiderMeta(state.riderMeta, num);
+          const lineInfo = findRiderLineInfo(num);
+          const lineColor = lineInfo.lineIndex !== -1 && lineInfo.line.length > 1
+            ? LINE_STROKE_COLORS[lineInfo.lineIndex % LINE_STROKE_COLORS.length]
+            : '#94a3b8';
+          const statusObj = STATUS_META[r.status] || STATUS_META.none;
+          const isSelected = state.selectedRider === num;
+          const isDraggingThis = Boolean(dragSession && dragSession.movingNums.includes(num));
+
+          let token = existingNodes[num];
+          if (!token) {
+            token = document.createElement('div');
+            token.dataset.num = String(num);
+            token.addEventListener('pointerdown', (e) => onRiderPointerDown(e, num));
+            el.ridersLayer.appendChild(token);
+          }
+
+          token.className = `rider-token flex flex-col items-center${isAnim ? ' is-animating' : ''}${isDraggingThis ? ' is-dragging' : ''}`;
+          token.style.left = `${(r.x * 100).toFixed(2)}%`;
+          token.style.top = `${(r.y * 100).toFixed(2)}%`;
+          token.style.zIndex = isDraggingThis ? '60' : (isSelected ? '45' : String(25 + num));
+
+          const shortName = meta.name ? meta.name.slice(0, 3) : '';
+          const roleTag = lineInfo.line.length > 1
+            ? (lineInfo.indexInLine === 0 ? '先' : (lineInfo.indexInLine === 1 ? '番' : `${lineInfo.indexInLine + 1}`))
+            : '';
+
+          token.innerHTML = `
+            <div class="relative flex items-center justify-center rounded-full font-black select-none transition-shadow"
+                 style="width:${tokenD}px;height:${tokenD}px;background:${color.bg};color:${color.text};border:2.5px solid ${isSelected ? '#22d3ee' : color.border};box-shadow:${isSelected ? `0 0 0 3px rgba(34,211,238,0.45), 0 6px 14px rgba(0,0,0,0.6)` : `0 0 0 2px ${lineColor}88, 0 4px 10px rgba(0,0,0,0.55)`};font-size:${tokenD < 38 ? 14 : 16}px;">
+              <span>${num}</span>
+              ${statusObj.short ? `<span class="absolute -top-1.5 -right-1.5 px-1 py-0.5 rounded-full text-[9px] font-black text-white leading-none border border-slate-950 shadow" style="background:${statusObj.badgeBg}">${statusObj.short}</span>` : ''}
+              ${roleTag ? `<span class="absolute -bottom-1 -left-1 px-1 rounded-full text-[8px] font-black text-slate-950 leading-tight border border-slate-950" style="background:${lineColor}">${roleTag}</span>` : ''}
+            </div>
+            ${shortName ? `<span class="mt-0.5 px-1 py-0.5 rounded bg-slate-950/85 text-[9px] font-bold text-slate-100 leading-none whitespace-nowrap border border-slate-800/90 pointer-events-none">${escapeHtml(shortName)}</span>` : ''}
+          `;
+        }
+      }
+
+      // ==========================================
+      // タッチ・マウスドラッグ操作（ライン連動 ＆ 個別移動）
+      // ==========================================
+      function onRiderPointerDown(e, num) {
+        if (isAnimating) return;
+        e.preventDefault();
+        e.stopPropagation();
+
+        const phaseId = PHASES[state.currentPhaseIndex].id;
+        const scene = state.scenes[phaseId];
+        if (!scene || !scene.riders[num]) return;
+
+        state.selectedRider = num;
+
+        let movingNums = [num];
+        if (state.moveMode === 'line') {
+          const info = findRiderLineInfo(num);
+          if (info.lineIndex !== -1 && info.line.length > 1) {
+            // 先頭なら全員、番手なら番手以降（番手捲り対応）
+            movingNums = info.line.slice(info.indexInLine);
+          }
+        }
+
+        const rect = el.bankStage.getBoundingClientRect();
+        const startPositions = {};
+        movingNums.forEach(n => {
+          if (scene.riders[n]) {
+            startPositions[n] = { x: scene.riders[n].x, y: scene.riders[n].y };
+          }
+        });
+
+        dragSession = {
+          pointerId: e.pointerId,
+          phaseId,
+          leadNum: num,
+          movingNums,
+          startClientX: e.clientX,
+          startClientY: e.clientY,
+          stageW: Math.max(1, rect.width),
+          stageH: Math.max(1, rect.height),
+          startPositions,
+          baseRiders: cloneRidersMap(scene.riders),
+          moved: false
+        };
+
+        renderStageRiders(scene.riders);
+        renderSelectedRiderBar(scene.riders);
+        renderRiderInfoPanel();
+        renderLiveOrder(scene.riders);
+      }
+
+      function onDocumentPointerMove(e) {
+        if (!dragSession || e.pointerId !== dragSession.pointerId) return;
+        e.preventDefault();
+
+        const dx = (e.clientX - dragSession.startClientX) / dragSession.stageW;
+        const dy = (e.clientY - dragSession.startClientY) / dragSession.stageH;
+        if (Math.abs(dx) > 0.004 || Math.abs(dy) > 0.004) {
+          dragSession.moved = true;
+        }
+
+        const scene = state.scenes[dragSession.phaseId];
+        if (!scene) return;
+
+        // ドラッグ開始時の配置をベースにして、追い抜きで避けた他選手が自然に元位置へ戻れるようにする
+        const nextRiders = cloneRidersMap(dragSession.baseRiders);
+        dragSession.movingNums.forEach(n => {
+          const sp = dragSession.startPositions[n];
+          if (sp && nextRiders[n]) {
+            nextRiders[n].x = clamp(sp.x + dx, 0.07, 0.94);
+            nextRiders[n].y = clamp(sp.y + dy, 0.13, 0.88);
+          }
+        });
+
+        resolveRiderOverlaps(nextRiders, dragSession.movingNums);
+        scene.riders = nextRiders;
+        scene.edited = true;
+
+        renderStageRiders(scene.riders);
+        renderLiveOrder(scene.riders);
+        renderBettingSection();
+      }
+
+      function onDocumentPointerUp(e) {
+        if (!dragSession || (e.pointerId !== undefined && e.pointerId !== dragSession.pointerId)) return;
+        const wasMoved = dragSession.moved;
+        const phaseId = dragSession.phaseId;
+        dragSession = null;
+
+        const scene = state.scenes[phaseId];
+        if (scene) {
+          renderStageRiders(scene.riders);
+          renderPhaseTabs();
+          if (wasMoved) {
+            saveStateToStorage();
+            renderBettingSection();
+          }
+        }
+      }
+
+      // ==========================================
+      // 選択選手クイックバー・フェーズタブ・全体描画
+      // ==========================================
+      function renderSelectedRiderBar(ridersMap) {
+        if (!el.selectedRiderBar) return;
+        const num = state.selectedRider;
+        const r = ridersMap && ridersMap[num];
+        if (!r) {
+          el.selectedRiderBar.innerHTML = '<span class="text-xs text-slate-500">選手をタップしてステータスを設定</span>';
+          if (el.selectedRiderStats) el.selectedRiderStats.classList.add('hidden');
+          return;
+        }
+
+        const color = RIDER_COLORS[num] || RIDER_COLORS[1];
+        const meta = getNormalizedRiderMeta(state.riderMeta, num);
+
+        el.selectedRiderBar.innerHTML = `
+          <div class="flex items-center gap-1.5 mr-1">
+            <span class="w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-black border-2" style="background:${color.bg};color:${color.text};border-color:${color.border}">${num}</span>
+            <span class="text-xs font-black text-white">${escapeHtml(meta.name || `${num}番車`)}</span>
+          </div>
+        `;
+
+        Object.keys(STATUS_META).forEach(key => {
+          const item = STATUS_META[key];
+          const isActive = (r.status || 'none') === key;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `px-2 py-1 rounded-lg text-[11px] font-black border transition active:scale-95 ${
+            isActive
+              ? 'bg-cyan-400 text-slate-950 border-cyan-300 shadow'
+              : `${item.cls} hover:brightness-125`
+          }`;
+          btn.textContent = item.label;
+          btn.addEventListener('click', () => {
+            if (isAnimating) return;
+            const phaseId = PHASES[state.currentPhaseIndex].id;
+            const scene = state.scenes[phaseId];
+            if (!scene || !scene.riders[num]) return;
+
+            const prevStatus = scene.riders[num].status || 'none';
+            scene.riders[num].status = key;
+            scene.edited = true;
+
+            // 「失速」に切り替えた場合、少し後方へ下げて丸かぶり回避
+            if (key === 'fade' && prevStatus !== 'fade') {
+              scene.riders[num].x = clamp(scene.riders[num].x + 0.14, 0.07, 0.94);
+              resolveRiderOverlaps(scene.riders, [num]);
+            }
+
+            saveStateToStorage();
+            renderAll();
+          });
+          el.selectedRiderBar.appendChild(btn);
+        });
+
+        // 選択中選手の出走データ簡易バー
+        if (el.selectedRiderStats) {
+          const infoPieces = [];
+          if (meta.style) infoPieces.push(`<span>脚質:<strong class="text-white ml-0.5">${escapeHtml(meta.style)}</strong></span>`);
+          if (meta.score) infoPieces.push(`<span>得点:<strong class="text-amber-300 font-mono ml-0.5">${escapeHtml(meta.score)}</strong></span>`);
+          if (meta.s !== '' || meta.h !== '' || meta.b !== '') {
+            infoPieces.push(`<span>S/H/B:<strong class="text-rose-300 font-mono ml-0.5">${escapeHtml(meta.s || '0')}/${escapeHtml(meta.h || '0')}/${escapeHtml(meta.b || '0')}</strong></span>`);
+          }
+          if (meta.nige !== '' || meta.makuri !== '' || meta.sashi !== '' || meta.mark !== '') {
+            infoPieces.push(`<span>決まり手(逃-捲-差-マ):<strong class="text-cyan-300 font-mono ml-0.5">${escapeHtml(meta.nige || '0')}-${escapeHtml(meta.makuri || '0')}-${escapeHtml(meta.sashi || '0')}-${escapeHtml(meta.mark || '0')}</strong></span>`);
+          }
+          if (meta.first !== '' || meta.winRate) {
+            infoPieces.push(`<span>着順:<strong class="text-emerald-300 font-mono ml-0.5">${escapeHtml(meta.first || '0')}-${escapeHtml(meta.second || '0')}-${escapeHtml(meta.third || '0')}-${escapeHtml(meta.out || '0')}${meta.winRate ? ` (${escapeHtml(meta.winRate)}%)` : ''}</strong></span>`);
+          }
+          if (infoPieces.length > 0) {
+            el.selectedRiderStats.innerHTML = infoPieces.join('');
+            el.selectedRiderStats.classList.remove('hidden');
+          } else {
+            el.selectedRiderStats.classList.add('hidden');
+          }
+        }
+      }
+
       function renderPhaseTabs() {
         if (!el.phaseTabs) return;
         el.phaseTabs.innerHTML = '';
         PHASES.forEach((p, idx) => {
-          const isCurrent = idx === state.currentPhaseIndex;
+          const isActive = idx === state.currentPhaseIndex;
           const isEdited = Boolean(state.scenes[p.id] && state.scenes[p.id].edited);
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = `shrink-0 px-2.5 py-1.5 rounded-xl text-xs font-black transition border flex items-center gap-1 ${
-            isCurrent
+          btn.className = `shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-black border transition flex items-center gap-1 ${
+            isActive
               ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow shadow-cyan-500/20'
-              : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-600 hover:text-white'
+              : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-600'
           }`;
           btn.innerHTML = `
             <span>${p.short}</span>
-            ${isEdited && !isCurrent ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block"></span>' : ''}
+            ${isEdited && !isActive ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>' : ''}
           `;
           btn.addEventListener('click', () => switchPhase(idx));
           el.phaseTabs.appendChild(btn);
         });
       }
 
-      function switchPhase(targetIdx) {
+      function switchPhase(nextIdx) {
         if (isAnimating) stopAnimation();
-        if (targetIdx < 0 || targetIdx >= PHASES.length) return;
-        const prevIdx = state.currentPhaseIndex;
-        const targetPhase = PHASES[targetIdx];
-        const targetScene = state.scenes[targetPhase.id];
+        const prevPhaseId = PHASES[state.currentPhaseIndex].id;
+        const nextPhaseId = PHASES[nextIdx].id;
 
-        // 未編集の次シーンへ進むときは直前の編集済みシーンの配置を引き継ぐ
-        if (targetScene && !targetScene.edited && targetIdx > prevIdx) {
-          let sourceScene = state.scenes[PHASES[prevIdx].id];
-          for (let i = targetIdx - 1; i >= 0; i--) {
-            if (state.scenes[PHASES[i].id] && state.scenes[PHASES[i].id].edited) {
-              sourceScene = state.scenes[PHASES[i].id];
-              break;
-            }
-          }
-          if (sourceScene) {
-            targetScene.riders = cloneRidersMap(sourceScene.riders);
-          }
+        // 未編集のシーンへ初めて移動する場合、直前のシーンの配置を引き継ぐ
+        if (state.scenes[nextPhaseId] && !state.scenes[nextPhaseId].edited && state.scenes[prevPhaseId]) {
+          state.scenes[nextPhaseId].riders = cloneRidersMap(state.scenes[prevPhaseId].riders);
         }
 
-        state.currentPhaseIndex = targetIdx;
+        state.currentPhaseIndex = nextIdx;
         saveStateToStorage();
         renderAll();
       }
@@ -1220,23 +1789,7 @@
         }`;
         el.modeHelperText.innerHTML = isLine
           ? '<span class="text-emerald-400 font-bold">ライン連動ON:</span> 先頭を動かすとライン全員、番手を動かすと番手以降が連動（番手捲り）'
-          : '<span class="text-amber-400 font-bold">個別移動ON:</span> 1人ずつ自由に配置（失速・千切れ・イン突き・ブロック再現）';
-      }
-
-      function renderStageLineLegend() {
-        if (!el.stageLineLegend) return;
-        el.stageLineLegend.innerHTML = '';
-        state.lines.forEach((line, idx) => {
-          if (!line || line.length === 0) return;
-          const isSingle = line.length === 1;
-          const stroke = isSingle ? '#94a3b8' : LINE_STROKE_COLORS[idx % LINE_STROKE_COLORS.length];
-          const badge = document.createElement('span');
-          badge.className = 'px-1.5 py-0.5 rounded-md bg-slate-950/85 border text-[10px] font-mono font-black leading-none flex items-center gap-1';
-          badge.style.borderColor = `${stroke}88`;
-          badge.style.color = stroke;
-          badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full inline-block" style="background:${stroke}"></span>${line.join('-')}`;
-          el.stageLineLegend.appendChild(badge);
-        });
+          : '<span class="text-amber-300 font-bold">個別移動ON:</span> 1人ずつ自在に配置（先行失速・千切れ・イン突き・ブロック再現）';
       }
 
       function renderAll() {
@@ -1246,415 +1799,22 @@
 
         el.headerLineupSummary.textContent = `${state.riderCount}車: ${formatLinesText(state.lines)}`;
         el.stagePhaseTitle.textContent = phase.title;
-        el.liveOrderPhaseLabel.textContent = phase.short;
-
-        if (document.activeElement !== el.memoTextarea) {
-          el.memoTextarea.value = state.memo || '';
+        if (el.liveOrderPhaseLabel) el.liveOrderPhaseLabel.textContent = phase.short;
+        if (el.memoTextarea && el.memoTextarea.value !== state.memo) {
+          el.memoTextarea.value = state.memo;
         }
 
-        renderPhaseTabs();
         updateModeButtons();
-        renderStageLineLegend();
-        renderStageRiders(scene.riders, false);
+        renderPhaseTabs();
+        renderStageRiders(scene.riders);
         renderSelectedRiderBar(scene.riders);
         renderRiderInfoPanel();
+        renderBettingSection();
         renderLiveOrder(scene.riders);
-        renderBettingSection();
-      }
-
-      function createSvgEl(tag, attrs) {
-        const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
-        Object.keys(attrs).forEach(k => {
-          node.setAttribute(k, String(attrs[k]));
-        });
-        return node;
-      }
-
-      /**
-       * バンク上のライン接続線（SVG）と選手トークンを描画
-       */
-      function renderStageRiders(ridersMap, animateTokens = false) {
-        const { w, h } = getStageDimensions();
-        const isSmall = w < 520;
-        const tokenSize = isSmall ? 32 : 40;
-
-        // 1. SVGライン接続線の描画（発光カプセル帯 ＋ 接続線の2層描画）
-        el.lineLinksLayer.setAttribute('width', String(w));
-        el.lineLinksLayer.setAttribute('height', String(h));
-        el.lineLinksLayer.setAttribute('viewBox', `0 0 ${w} ${h}`);
-        while (el.lineLinksLayer.firstChild) {
-          el.lineLinksLayer.removeChild(el.lineLinksLayer.firstChild);
-        }
-
-        const brokenDistThreshold = isSmall ? 115 : 145;
-
-        state.lines.forEach((line, lineIdx) => {
-          if (!line || line.length < 2) return;
-          const stroke = LINE_STROKE_COLORS[lineIdx % LINE_STROKE_COLORS.length];
-
-          // 連続して繋がっている（千切れていない）区間ごとに発光カプセル帯を描画
-          let segmentPoints = [];
-          const flushCapsule = () => {
-            if (segmentPoints.length >= 2) {
-              const ptsAttr = segmentPoints.map(pt => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ');
-              el.lineLinksLayer.appendChild(createSvgEl('polyline', {
-                points: ptsAttr,
-                fill: 'none',
-                stroke: stroke,
-                'stroke-width': tokenSize + 14,
-                'stroke-linecap': 'round',
-                'stroke-linejoin': 'round',
-                opacity: '0.24'
-              }));
-              el.lineLinksLayer.appendChild(createSvgEl('polyline', {
-                points: ptsAttr,
-                fill: 'none',
-                stroke: stroke,
-                'stroke-width': tokenSize + 16,
-                'stroke-linecap': 'round',
-                'stroke-linejoin': 'round',
-                opacity: '0.12'
-              }));
-            }
-            segmentPoints = [];
-          };
-
-          for (let i = 0; i < line.length - 1; i++) {
-            const r1 = ridersMap[line[i]];
-            const r2 = ridersMap[line[i + 1]];
-            if (!r1 || !r2) {
-              flushCapsule();
-              continue;
-            }
-
-            const x1 = r1.x * w;
-            const y1 = r1.y * h;
-            const x2 = r2.x * w;
-            const y2 = r2.y * h;
-            const distPx = Math.hypot(x2 - x1, y2 - y1);
-            const isBroken = distPx > brokenDistThreshold;
-
-            if (!isBroken) {
-              if (segmentPoints.length === 0) segmentPoints.push({ x: x1, y: y1 });
-              segmentPoints.push({ x: x2, y: y2 });
-            } else {
-              flushCapsule();
-            }
-          }
-          flushCapsule();
-
-          // 各選手間をつなぐメイン接続線（縁取り＋ライン色）
-          for (let i = 0; i < line.length - 1; i++) {
-            const r1 = ridersMap[line[i]];
-            const r2 = ridersMap[line[i + 1]];
-            if (!r1 || !r2) continue;
-
-            const x1 = r1.x * w;
-            const y1 = r1.y * h;
-            const x2 = r2.x * w;
-            const y2 = r2.y * h;
-            const distPx = Math.hypot(x2 - x1, y2 - y1);
-            const isBroken = distPx > brokenDistThreshold;
-
-            const commonAttrs = {
-              x1: x1.toFixed(1),
-              y1: y1.toFixed(1),
-              x2: x2.toFixed(1),
-              y2: y2.toFixed(1),
-              'stroke-linecap': 'round'
-            };
-            if (isBroken) commonAttrs['stroke-dasharray'] = '6 5';
-
-            // 暗い縁取り（背景に沈まないように）
-            el.lineLinksLayer.appendChild(createSvgEl('line', {
-              ...commonAttrs,
-              stroke: '#020617',
-              'stroke-width': 8,
-              opacity: '0.8'
-            }));
-            // ライン本体カラー
-            el.lineLinksLayer.appendChild(createSvgEl('line', {
-              ...commonAttrs,
-              stroke: stroke,
-              'stroke-width': 4.5,
-              opacity: isBroken ? '0.75' : '1'
-            }));
-          }
-        });
-
-        // 2. 選手トークンの描画（既存DOMを再利用してアニメーションも滑らかに）
-        const existingTokens = {};
-        el.ridersLayer.querySelectorAll('.rider-token').forEach(node => {
-          existingTokens[Number(node.dataset.num)] = node;
-        });
-
-        const validNums = new Set();
-        for (let num = 1; num <= state.riderCount; num++) {
-          const r = ridersMap[num];
-          if (!r) continue;
-          validNums.add(num);
-
-          const color = RIDER_COLORS[num] || RIDER_COLORS[1];
-          const lineInfo = findRiderLineInfo(num);
-          const lineColor = lineInfo.line.length > 1
-            ? LINE_STROKE_COLORS[lineInfo.lineIndex % LINE_STROKE_COLORS.length]
-            : '#94a3b8';
-          const meta = getNormalizedRiderMeta(state.riderMeta, num);
-          const statusInfo = RIDER_STATUSES[r.status || 'normal'] || RIDER_STATUSES.normal;
-          const isSelected = state.selectedRider === num;
-
-          let token = existingTokens[num];
-          if (!token) {
-            token = document.createElement('div');
-            token.className = 'rider-token flex flex-col items-center';
-            token.dataset.num = String(num);
-            token.addEventListener('pointerdown', onRiderPointerDown);
-            el.ridersLayer.appendChild(token);
-          }
-
-          token.classList.toggle('is-animating', animateTokens);
-          token.style.left = `${(r.x * 100).toFixed(2)}%`;
-          token.style.top = `${(r.y * 100).toFixed(2)}%`;
-          token.style.zIndex = isSelected ? '45' : String(20 + (10 - num));
-
-          const shortName = meta.name ? meta.name.slice(0, 3) : '';
-          const roleTag = lineInfo.line.length > 1
-            ? (lineInfo.indexInLine === 0 ? '先' : (lineInfo.indexInLine === 1 ? '番' : `${lineInfo.indexInLine + 1}`))
-            : '単';
-
-          token.innerHTML = `
-            ${statusInfo.badge ? `<span class="mb-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-black text-white leading-none shadow" style="background:${statusInfo.badgeBg}">${statusInfo.badge}</span>` : ''}
-            <div class="relative rounded-full flex items-center justify-center font-black shadow-lg" style="
-              width:${tokenSize}px;
-              height:${tokenSize}px;
-              background:${color.bg};
-              color:${color.text};
-              border: 2.5px solid ${isSelected ? '#22d3ee' : color.border};
-              box-shadow: 0 0 0 3px ${lineColor}55${isSelected ? ', 0 0 14px rgba(34,211,238,0.85)' : ''};
-              font-size:${isSmall ? '14px' : '16px'};
-            ">
-              ${num}
-              <span class="absolute -top-1.5 -right-1.5 px-1 rounded-full text-[8px] font-black text-slate-950 leading-tight border border-slate-950" style="background:${lineColor}">${roleTag}</span>
-            </div>
-            ${shortName ? `<span class="mt-0.5 px-1 rounded bg-slate-950/85 text-[9px] font-bold text-slate-100 leading-tight max-w-[46px] truncate border border-slate-800/80">${escapeHtml(shortName)}</span>` : ''}
-          `;
-        }
-
-        // 余分な車番トークン（9→7車変更時）を削除
-        Object.keys(existingTokens).forEach(k => {
-          if (!validNums.has(Number(k))) {
-            existingTokens[k].remove();
-          }
-        });
       }
 
       // ==========================================
-      // タッチ・マウスドラッグ操作（ライン連動 ＆ 丸かぶり防止）
-      // ==========================================
-      function onRiderPointerDown(e) {
-        if (isAnimating) return;
-        e.preventDefault();
-
-        const tokenEl = e.currentTarget;
-        const num = Number(tokenEl.dataset.num);
-        const phaseId = PHASES[state.currentPhaseIndex].id;
-        const currentScene = state.scenes[phaseId];
-        if (!currentScene || !currentScene.riders[num]) return;
-
-        state.selectedRider = num;
-        tokenEl.classList.add('is-dragging');
-
-        // 連動対象となる車番を特定
-        let movingNums = [num];
-        if (state.moveMode === 'line') {
-          const info = findRiderLineInfo(num);
-          if (info.lineIndex !== -1 && info.indexInLine !== -1) {
-            // 先頭ならライン全員、番手なら番手以降（番手捲り）
-            movingNums = info.line.slice(info.indexInLine);
-          }
-        }
-
-        const rect = el.bankStage.getBoundingClientRect();
-        dragSession = {
-          pointerId: e.pointerId,
-          leadNum: num,
-          movingNums,
-          movingSet: new Set(movingNums),
-          tokenEl,
-          stageRect: rect,
-          startClientX: e.clientX,
-          startClientY: e.clientY,
-          // ドラッグ開始時の全選手座標を保持（追い抜き後に他選手が元の位置へ戻れるようにする）
-          initialRiders: cloneRidersMap(currentScene.riders),
-          moved: false
-        };
-
-        try {
-          tokenEl.setPointerCapture(e.pointerId);
-        } catch (err) {
-          // ignore
-        }
-
-        renderSelectedRiderBar(currentScene.riders);
-        renderRiderInfoPanel();
-        renderLiveOrder(currentScene.riders);
-        renderStageRiders(currentScene.riders);
-      }
-
-      function onDocumentPointerMove(e) {
-        if (!dragSession || e.pointerId !== dragSession.pointerId) return;
-        e.preventDefault();
-
-        const rect = dragSession.stageRect;
-        const dxNorm = (e.clientX - dragSession.startClientX) / Math.max(rect.width, 1);
-        const dyNorm = (e.clientY - dragSession.startClientY) / Math.max(rect.height, 1);
-
-        if (Math.hypot(e.clientX - dragSession.startClientX, e.clientY - dragSession.startClientY) > 3) {
-          dragSession.moved = true;
-        }
-
-        const phaseId = PHASES[state.currentPhaseIndex].id;
-        const currentScene = state.scenes[phaseId];
-        if (!currentScene) return;
-
-        // 開始時座標から再構築（追い抜かれた選手が自動で元の位置へ戻る）
-        const nextRiders = cloneRidersMap(dragSession.initialRiders);
-
-        // ライン連動移動時、端で潰れないようにグループ全体の移動量をクランプ
-        let minDx = -Infinity, maxDx = Infinity;
-        let minDy = -Infinity, maxDy = Infinity;
-        dragSession.movingNums.forEach(n => {
-          const base = dragSession.initialRiders[n];
-          if (!base) return;
-          minDx = Math.max(minDx, 0.05 - base.x);
-          maxDx = Math.min(maxDx, 0.95 - base.x);
-          minDy = Math.max(minDy, 0.12 - base.y);
-          maxDy = Math.min(maxDy, 0.88 - base.y);
-        });
-
-        const appliedDx = clamp(dxNorm, minDx, maxDx);
-        const appliedDy = clamp(dyNorm, minDy, maxDy);
-
-        dragSession.movingNums.forEach(n => {
-          const base = dragSession.initialRiders[n];
-          if (!base) return;
-          nextRiders[n].x = clamp(base.x + appliedDx, 0.05, 0.95);
-          nextRiders[n].y = clamp(base.y + appliedDy, 0.12, 0.88);
-        });
-
-        // ドラッグ中の選手をロックしつつ、重なりそうな他選手を自動で避けさせる
-        resolveRiderOverlaps(nextRiders, dragSession.movingSet);
-
-        currentScene.riders = nextRiders;
-        if (dragSession.moved) {
-          currentScene.edited = true;
-        }
-
-        renderStageRiders(currentScene.riders);
-        renderLiveOrder(currentScene.riders);
-        renderBettingSection();
-      }
-
-      function onDocumentPointerUp(e) {
-        if (!dragSession || e.pointerId !== dragSession.pointerId) return;
-        const { tokenEl, moved } = dragSession;
-        if (tokenEl) tokenEl.classList.remove('is-dragging');
-        dragSession = null;
-
-        if (moved) {
-          saveStateToStorage();
-          renderPhaseTabs();
-          renderBettingSection();
-        }
-      }
-
-      // ==========================================
-      // 選択中選手のクイック操作バー
-      // ==========================================
-      function renderSelectedRiderBar(ridersMap) {
-        const num = state.selectedRider;
-        const r = ridersMap[num];
-        if (!r) {
-          el.selectedRiderBar.innerHTML = '<span class="text-xs text-slate-500">選手をタップすると状態変更や失速アクションが使えます</span>';
-          if (el.selectedRiderStats) el.selectedRiderStats.classList.add('hidden');
-          return;
-        }
-
-        const color = RIDER_COLORS[num] || RIDER_COLORS[1];
-        const meta = getNormalizedRiderMeta(state.riderMeta, num);
-        const namePart = meta.name ? ` (${meta.name})` : '';
-
-        el.selectedRiderBar.innerHTML = `
-          <div class="flex items-center gap-1.5 mr-1">
-            <span class="w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-black border-2 shrink-0" style="background:${color.bg};color:${color.text};border-color:${color.border}">${num}</span>
-            <span class="text-xs font-bold text-slate-200 hidden sm:inline">${num}番車${escapeHtml(namePart)}</span>
-          </div>
-        `;
-
-        ['normal', 'lead', 'makuri', 'sashi', 'fade', 'block'].forEach(sKey => {
-          const sInfo = RIDER_STATUSES[sKey];
-          const isCurrent = (r.status || 'normal') === sKey;
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = `px-2 py-1 rounded-lg text-[11px] font-bold transition border ${
-            isCurrent
-              ? 'bg-cyan-500 text-slate-950 border-cyan-400'
-              : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
-          }`;
-          btn.textContent = sInfo.label;
-          btn.addEventListener('click', () => {
-            if (isAnimating) return;
-            const currentScene = state.scenes[PHASES[state.currentPhaseIndex].id];
-            currentScene.riders[num].status = sKey;
-            currentScene.edited = true;
-            if (sKey === 'fade' && currentScene.riders[num].x < 0.85) {
-              currentScene.riders[num].x = clamp(currentScene.riders[num].x + 0.08, 0.05, 0.94);
-              resolveRiderOverlaps(currentScene.riders, new Set([num]));
-            }
-            saveStateToStorage();
-            renderAll();
-          });
-          el.selectedRiderBar.appendChild(btn);
-        });
-
-        // バンク直下の選択選手データクイックサマリー
-        if (el.selectedRiderStats) {
-          const parts = [];
-          if (meta.name) {
-            parts.push(`<span class="font-black text-white">${escapeHtml(meta.name)}${meta.aiMark ? ` <span class="text-amber-300">${escapeHtml(meta.aiMark)}</span>` : ''}</span>`);
-          }
-          if (meta.style) {
-            const stCls = meta.style === '逃' ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
-              : (meta.style === '両' ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40');
-            parts.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-black ${stCls}">${escapeHtml(meta.style)}</span>`);
-          }
-          if (meta.score) {
-            parts.push(`<span>得点 <strong class="text-amber-300 font-mono">${escapeHtml(meta.score)}</strong></span>`);
-          }
-          if (meta.s !== '' || meta.h !== '' || meta.b !== '') {
-            parts.push(`<span>S/H/B <strong class="text-slate-100 font-mono">${escapeHtml(meta.s || '-')}/${escapeHtml(meta.h || '-')}/${escapeHtml(meta.b || '-')}</strong></span>`);
-          }
-          if (meta.nige !== '' || meta.makuri !== '' || meta.sashi !== '' || meta.mark !== '') {
-            parts.push(`<span>決まり手 逃<strong class="text-rose-300">${escapeHtml(meta.nige || '0')}</strong> 捲<strong class="text-amber-300">${escapeHtml(meta.makuri || '0')}</strong> 差<strong class="text-cyan-300">${escapeHtml(meta.sashi || '0')}</strong> マ<strong class="text-emerald-300">${escapeHtml(meta.mark || '0')}</strong></span>`);
-          }
-          if (meta.first !== '' || meta.second !== '' || meta.third !== '' || meta.out !== '') {
-            parts.push(`<span>着順 <strong class="text-white font-mono">${escapeHtml(meta.first || '0')}-${escapeHtml(meta.second || '0')}-${escapeHtml(meta.third || '0')}-${escapeHtml(meta.out || '0')}</strong>${meta.winRate ? ` (勝率<strong class="text-emerald-300">${escapeHtml(meta.winRate)}%</strong>)` : ''}</span>`);
-          }
-          if (meta.recentFinishes) {
-            parts.push(`<span>直近 <strong class="text-cyan-200 font-mono">${escapeHtml(meta.recentFinishes)}</strong></span>`);
-          }
-
-          if (parts.length > 0) {
-            el.selectedRiderStats.innerHTML = parts.join('<span class="text-slate-700">|</span>');
-            el.selectedRiderStats.classList.remove('hidden');
-          } else {
-            el.selectedRiderStats.classList.add('hidden');
-          }
-        }
-      }
-
-      // ==========================================
-      // 予想画面の出走データパネル描画
+      // 予想画面の出走データパネル描画（省スペース・高密度テーブル形式）
       // ==========================================
       function renderRiderInfoPanel() {
         if (!el.riderInfoBody) return;
@@ -1666,10 +1826,10 @@
         }
 
         const isLineView = state.infoViewMode !== 'number';
-        el.btnInfoViewLine.className = `px-2 py-1 rounded-md text-[11px] font-bold transition ${
+        el.btnInfoViewLine.className = `px-2 py-0.5 rounded-md text-[11px] font-bold transition ${
           isLineView ? 'bg-cyan-500 text-slate-950' : 'text-slate-400 hover:text-white'
         }`;
-        el.btnInfoViewNum.className = `px-2 py-1 rounded-md text-[11px] font-bold transition ${
+        el.btnInfoViewNum.className = `px-2 py-0.5 rounded-md text-[11px] font-bold transition ${
           !isLineView ? 'bg-cyan-500 text-slate-950' : 'text-slate-400 hover:text-white'
         }`;
         el.btnToggleInfoPanel.textContent = state.infoCollapsed ? '展開する' : '折りたたむ';
@@ -1678,7 +1838,22 @@
 
         const hasData = hasAnyRiderRichData(state.riderMeta, state.riderCount);
 
+        el.riderInfoBody.innerHTML = '';
+
+        if (!hasData) {
+          const guide = document.createElement('div');
+          guide.className = 'rounded-xl bg-slate-950/70 border border-dashed border-slate-700 px-3 py-2.5 text-center flex flex-col items-center gap-1';
+          guide.innerHTML = `
+            <p class="text-xs font-bold text-slate-300">出走表スクショを取り込むと、競走得点・S/H/B・決まり手・着順を1行一覧で確認できます</p>
+            <p class="text-[11px] text-slate-400">左画面（得点・並び）と右画面（決まり手・着順）を<strong class="text-cyan-300">複数同時選択</strong>または<strong class="text-emerald-300">「+追加合体」</strong>で合成できます</p>
+          `;
+          el.riderInfoBody.appendChild(guide);
+          return;
+        }
+
+        // 全体で存在しているデータ列・最大値（ハイライト用）を集計
         let maxScore = 0, maxB = 0, maxWinRate = 0;
+        let anySHB = false, anyKimarite = false, anyResults = false, anyRecent = false;
         for (let n = 1; n <= state.riderCount; n++) {
           const m = getNormalizedRiderMeta(state.riderMeta, n);
           const sc = parseFloat(m.score);
@@ -1687,9 +1862,41 @@
           if (!Number.isNaN(bv) && bv > maxB) maxB = bv;
           const wr = parseFloat(m.winRate);
           if (!Number.isNaN(wr) && wr > maxWinRate) maxWinRate = wr;
+
+          if (m.s !== '' || m.h !== '' || m.b !== '') anySHB = true;
+          if (m.nige !== '' || m.makuri !== '' || m.sashi !== '' || m.mark !== '') anyKimarite = true;
+          if (m.first !== '' || m.second !== '' || m.third !== '' || m.out !== '' || m.winRate !== '') anyResults = true;
+          if (m.recentFinishes) anyRecent = true;
         }
 
-        const buildRiderRow = (num, roleBadgeText = '', lineColor = '') => {
+        const totalCols = 4 + (anySHB ? 1 : 0) + (anyKimarite ? 1 : 0) + (anyResults ? 1 : 0);
+
+        const tableWrap = document.createElement('div');
+        tableWrap.className = 'overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/75';
+
+        const table = document.createElement('table');
+        table.className = 'w-full border-collapse text-left whitespace-nowrap';
+
+        // コンパクトな1行ヘッダー
+        const thead = document.createElement('thead');
+        thead.innerHTML = `
+          <tr class="bg-slate-900/95 border-b border-slate-800 text-[10px] font-bold text-slate-400">
+            <th class="py-1 pl-2 pr-1 text-center w-8">車</th>
+            <th class="py-1 px-1">選手</th>
+            <th class="py-1 px-1 text-center w-6">脚</th>
+            <th class="py-1 px-1 text-right">得点</th>
+            ${anySHB ? '<th class="py-1 px-1 text-center">S/H/B</th>' : ''}
+            ${anyKimarite ? '<th class="py-1 px-1 text-center">逃･捲･差･マ</th>' : ''}
+            ${anyResults ? '<th class="py-1 pl-1 pr-2 text-right">1-2-3-外(勝%)</th>' : ''}
+          </tr>
+        `;
+        table.appendChild(thead);
+
+        const tbody = document.createElement('tbody');
+        tbody.className = 'divide-y divide-slate-800/70';
+
+        // 1選手 = 1行の高密度テーブル行を生成
+        const buildRiderTr = (num, roleBadgeText = '', lineColor = '') => {
           const color = RIDER_COLORS[num] || RIDER_COLORS[1];
           const m = getNormalizedRiderMeta(state.riderMeta, num);
           const isSelected = state.selectedRider === num;
@@ -1701,88 +1908,78 @@
           const wrNum = parseFloat(m.winRate);
           const isTopWr = maxWinRate >= 20 && !Number.isNaN(wrNum) && wrNum >= maxWinRate - 0.1;
 
-          const kVals = [
-            { k: '逃', v: m.nige, n: parseInt(m.nige, 10) || 0, cls: 'text-rose-300 bg-rose-500/15 border-rose-500/35' },
-            { k: '捲', v: m.makuri, n: parseInt(m.makuri, 10) || 0, cls: 'text-amber-300 bg-amber-500/15 border-amber-500/35' },
-            { k: '差', v: m.sashi, n: parseInt(m.sashi, 10) || 0, cls: 'text-cyan-300 bg-cyan-500/15 border-cyan-500/35' },
-            { k: 'マ', v: m.mark, n: parseInt(m.mark, 10) || 0, cls: 'text-emerald-300 bg-emerald-500/15 border-emerald-500/35' }
-          ];
-          const hasKimarite = kVals.some(x => x.v !== '');
-          const maxK = Math.max(0, ...kVals.map(x => x.n));
-          const hasSHB = m.s !== '' || m.h !== '' || m.b !== '';
-          const hasResults = m.first !== '' || m.second !== '' || m.third !== '' || m.out !== '';
-
           const styleCls = m.style === '逃'
             ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
             : (m.style === '両'
               ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
               : (m.style === '追' ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40' : 'bg-slate-800 text-slate-500 border-slate-700'));
 
-          const row = document.createElement('button');
-          row.type = 'button';
-          row.className = `w-full text-left rounded-xl p-2 border transition flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
-            isSelected
-              ? 'bg-cyan-500/15 border-cyan-400/80 ring-1 ring-cyan-400/30'
-              : 'bg-slate-950/75 border-slate-800/90 hover:border-slate-700'
+          // 決まり手（逃・捲・差・マ）を色分け等幅の1セルに凝縮
+          const kVals = [
+            { v: m.nige, n: parseInt(m.nige, 10) || 0, hi: 'text-rose-300 font-black' },
+            { v: m.makuri, n: parseInt(m.makuri, 10) || 0, hi: 'text-amber-300 font-black' },
+            { v: m.sashi, n: parseInt(m.sashi, 10) || 0, hi: 'text-cyan-300 font-black' },
+            { v: m.mark, n: parseInt(m.mark, 10) || 0, hi: 'text-emerald-300 font-black' }
+          ];
+          const hasK = kVals.some(x => x.v !== '');
+          const maxK = Math.max(0, ...kVals.map(x => x.n));
+          const kimariteCell = hasK
+            ? kVals.map(x => {
+                const isPeak = maxK >= 2 && x.n === maxK;
+                return `<span class="${isPeak ? x.hi : (x.n > 0 ? 'text-slate-200' : 'text-slate-600')}">${escapeHtml(x.v === '' ? '0' : x.v)}</span>`;
+              }).join('<span class="text-slate-700 mx-[1px]">-</span>')
+            : '<span class="text-slate-600">-</span>';
+
+          // S/H/B セル
+          const hasShb = m.s !== '' || m.h !== '' || m.b !== '';
+          const shbCell = hasShb
+            ? `<span class="text-slate-400">${escapeHtml(m.s || '0')}</span><span class="text-slate-700">/</span><span class="text-slate-300">${escapeHtml(m.h || '0')}</span><span class="text-slate-700">/</span><span class="${isTopB ? 'text-rose-300 font-black' : 'text-slate-100 font-bold'}">${escapeHtml(m.b || '0')}</span>`
+            : '<span class="text-slate-600">-</span>';
+
+          // 着順・勝率セル
+          const hasRes = m.first !== '' || m.second !== '' || m.third !== '' || m.out !== '';
+          const resPart = hasRes
+            ? `<span class="text-amber-300 font-black">${escapeHtml(m.first || '0')}</span><span class="text-slate-700">-</span><span class="text-slate-200">${escapeHtml(m.second || '0')}</span><span class="text-slate-700">-</span><span class="text-orange-300">${escapeHtml(m.third || '0')}</span><span class="text-slate-700">-</span><span class="text-slate-400">${escapeHtml(m.out || '0')}</span>`
+            : '';
+          const wrPart = m.winRate
+            ? `<span class="ml-1 ${isTopWr ? 'text-emerald-300 font-black' : 'text-slate-400'}">${escapeHtml(m.winRate)}%</span>`
+            : '';
+          const resultCell = (resPart || wrPart) ? `${resPart}${wrPart}` : '<span class="text-slate-600">-</span>';
+
+          const tr = document.createElement('tr');
+          tr.className = `cursor-pointer transition ${
+            isSelected ? 'bg-cyan-500/20' : 'hover:bg-slate-900/80'
           }`;
+          if (lineColor) {
+            tr.style.boxShadow = `inset 3px 0 0 0 ${lineColor}`;
+          }
 
-          const kimariteHtml = hasKimarite
-            ? kVals.map(item => {
-                const isPeak = maxK >= 2 && item.n === maxK;
-                return `<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono ${
-                  isPeak ? `${item.cls} font-black` : 'bg-slate-900 border-slate-800 text-slate-300 font-semibold'
-                }">${item.k}${escapeHtml(item.v === '' ? '0' : item.v)}</span>`;
-              }).join('')
-            : '<span class="text-[10px] text-slate-600">決まり手未読込</span>';
-
-          const resultsHtml = hasResults
-            ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-[10px] font-mono">
-                <span class="text-amber-300 font-black">${escapeHtml(m.first || '0')}</span><span class="text-slate-600">-</span><span class="text-slate-200 font-bold">${escapeHtml(m.second || '0')}</span><span class="text-slate-600">-</span><span class="text-orange-300 font-bold">${escapeHtml(m.third || '0')}</span><span class="text-slate-600">-</span><span class="text-slate-400">${escapeHtml(m.out || '0')}</span>
-              </span>`
-            : '';
-
-          const winRateHtml = m.winRate
-            ? `<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono ${
-                isTopWr ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 font-black' : 'bg-slate-900 border-slate-800 text-slate-300'
-              }">勝${escapeHtml(m.winRate)}%</span>`
-            : '';
-
-          const shbHtml = hasSHB
-            ? `<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono ${
-                isTopB ? 'bg-rose-500/15 text-rose-200 border-rose-500/40 font-bold' : 'bg-slate-900 border-slate-800 text-slate-300'
-              }">S${escapeHtml(m.s || '0')} H${escapeHtml(m.h || '0')} B<strong class="${isTopB ? 'text-rose-300' : 'text-white'}">${escapeHtml(m.b || '0')}</strong></span>`
-            : '';
-
-          const recentHtml = m.recentFinishes
-            ? `<span class="px-1.5 py-0.5 rounded bg-indigo-500/15 border border-indigo-500/35 text-[10px] font-mono text-indigo-200 font-bold">直近:${escapeHtml(m.recentFinishes)}</span>`
-            : '';
-
-          row.innerHTML = `
-            <div class="flex items-center gap-2 min-w-0">
-              <div class="relative shrink-0">
-                <span class="w-7 h-7 rounded-full inline-flex items-center justify-center text-xs font-black border-2 shadow" style="background:${color.bg};color:${color.text};border-color:${color.border}">${num}</span>
-                ${roleBadgeText ? `<span class="absolute -bottom-1 -right-1 text-[8px] font-black text-slate-950 px-1 rounded-full leading-tight border border-slate-950" style="background:${lineColor || '#94a3b8'}">${roleBadgeText}</span>` : ''}
+          tr.innerHTML = `
+            <td class="py-1 pl-2 pr-1 text-center">
+              <div class="relative inline-flex items-center justify-center">
+                <span class="w-5 h-5 rounded-full inline-flex items-center justify-center text-[11px] font-black border" style="background:${color.bg};color:${color.text};border-color:${color.border}">${num}</span>
+                ${roleBadgeText ? `<span class="absolute -bottom-1 -right-1.5 text-[7px] font-black text-slate-950 px-0.5 rounded-full leading-tight border border-slate-950" style="background:${lineColor || '#94a3b8'}">${roleBadgeText}</span>` : ''}
               </div>
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-1.5 flex-wrap">
-                  <span class="text-xs sm:text-sm font-black text-white truncate">${escapeHtml(m.name || `${num}番車`)}</span>
-                  ${m.aiMark ? `<span class="text-xs font-black text-amber-300">${escapeHtml(m.aiMark)}</span>` : ''}
-                  <span class="px-1.5 py-0.5 rounded border text-[10px] font-black leading-none ${styleCls}">${escapeHtml(m.style || '-')}</span>
-                  ${m.score ? `<span class="px-1.5 py-0.5 rounded border text-[11px] font-mono leading-none ${
-                    isTopScore ? 'bg-amber-400/20 text-amber-300 border-amber-400/50 font-black' : 'bg-slate-900 text-slate-200 border-slate-700 font-bold'
-                  }">${escapeHtml(m.score)}</span>` : ''}
-                </div>
-                ${shbHtml || recentHtml ? `<div class="flex flex-wrap items-center gap-1 mt-1">${shbHtml}${recentHtml}</div>` : ''}
+            </td>
+            <td class="py-1 px-1">
+              <div class="flex items-center gap-1 leading-tight">
+                <span class="text-[11px] sm:text-xs font-black text-white truncate max-w-[74px] sm:max-w-[130px]">${escapeHtml(m.name || `${num}番車`)}</span>
+                ${m.aiMark ? `<span class="text-[10px] font-black text-amber-300 shrink-0">${escapeHtml(m.aiMark)}</span>` : ''}
               </div>
-            </div>
-            <div class="flex flex-wrap items-center gap-1 sm:justify-end shrink-0">
-              <div class="flex items-center gap-1">${kimariteHtml}</div>
-              ${resultsHtml}
-              ${winRateHtml}
-            </div>
+              ${anyRecent && m.recentFinishes ? `<div class="text-[9px] font-mono text-indigo-300 leading-none mt-0.5">直近:${escapeHtml(m.recentFinishes)}</div>` : ''}
+            </td>
+            <td class="py-1 px-1 text-center">
+              <span class="inline-block px-1 py-0.5 rounded border text-[9px] font-black leading-none ${styleCls}">${escapeHtml(m.style || '-')}</span>
+            </td>
+            <td class="py-1 px-1 text-right font-mono text-[11px] ${
+              isTopScore ? 'text-amber-300 font-black' : 'text-slate-200 font-bold'
+            }">${escapeHtml(m.score || '-')}</td>
+            ${anySHB ? `<td class="py-1 px-1 text-center font-mono text-[10px]">${shbCell}</td>` : ''}
+            ${anyKimarite ? `<td class="py-1 px-1 text-center font-mono text-[10px]">${kimariteCell}</td>` : ''}
+            ${anyResults ? `<td class="py-1 pl-1 pr-2 text-right font-mono text-[10px]">${resultCell}</td>` : ''}
           `;
 
-          row.addEventListener('click', () => {
+          tr.addEventListener('click', () => {
             if (isAnimating) return;
             state.selectedRider = num;
             const currentScene = state.scenes[PHASES[state.currentPhaseIndex].id];
@@ -1794,25 +1991,10 @@
             }
           });
 
-          return row;
+          return tr;
         };
 
-        el.riderInfoBody.innerHTML = '';
-
-        if (!hasData) {
-          const guide = document.createElement('div');
-          guide.className = 'rounded-xl bg-slate-950/70 border border-dashed border-slate-700 p-3 text-center flex flex-col items-center gap-1.5';
-          guide.innerHTML = `
-            <p class="text-xs font-bold text-slate-300">出走表のスクリーンショットを取り込むと、競走得点・S/H/B・決まり手（逃/捲/差/マ）・着順をここに並べて確認できます</p>
-            <p class="text-[11px] text-slate-400">左画面（得点・並び）と右画面（決まり手・1着〜着外）を<strong class="text-cyan-300">2枚同時に選択</strong>するか、<strong class="text-emerald-300">「+追加合体」</strong>で順番に合成できます</p>
-          `;
-          el.riderInfoBody.appendChild(guide);
-          return;
-        }
-
         if (isLineView) {
-          const grid = document.createElement('div');
-          grid.className = 'flex flex-col gap-2';
           state.lines.forEach((line, lineIdx) => {
             if (!line || line.length === 0) return;
             const stroke = line.length > 1
@@ -1825,35 +2007,31 @@
               ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1)
               : '';
 
-            const group = document.createElement('div');
-            group.className = 'rounded-xl bg-slate-950/45 border border-slate-800/90 p-2 flex flex-col gap-1.5';
-            group.style.borderLeftWidth = '4px';
-            group.style.borderLeftColor = stroke;
-
-            const groupHeader = document.createElement('div');
-            groupHeader.className = 'flex items-center justify-between gap-2 px-0.5';
-            groupHeader.innerHTML = `
-              <div class="flex items-center gap-1.5">
-                <span class="text-[11px] font-black text-white">${line.length > 1 ? `ライン${lineIdx + 1}` : '単騎'}</span>
-                <span class="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 leading-none" style="color:${stroke}">${line.join('-')}</span>
-              </div>
-              ${avgScore ? `<span class="text-[10px] font-bold text-slate-400">平均得点 <strong class="text-slate-200 font-mono">${avgScore}</strong></span>` : ''}
+            // ライン区切りの極薄サブヘッダー行
+            const sepTr = document.createElement('tr');
+            sepTr.className = 'bg-slate-900/75';
+            sepTr.style.boxShadow = `inset 3px 0 0 0 ${stroke}`;
+            sepTr.innerHTML = `
+              <td colspan="${totalCols}" class="py-0.5 px-2">
+                <div class="flex items-center justify-between text-[10px] leading-tight">
+                  <div class="flex items-center gap-1.5">
+                    <span class="font-black text-slate-300">${line.length > 1 ? `L${lineIdx + 1}` : '単騎'}</span>
+                    <span class="font-mono font-black" style="color:${stroke}">${line.join('-')}</span>
+                  </div>
+                  ${avgScore ? `<span class="text-slate-400">平均 <strong class="text-slate-200 font-mono">${avgScore}</strong></span>` : ''}
+                </div>
+              </td>
             `;
-            group.appendChild(groupHeader);
+            tbody.appendChild(sepTr);
 
             line.forEach((num, idxInLine) => {
               const role = line.length > 1
                 ? (idxInLine === 0 ? '先' : (idxInLine === 1 ? '番' : `${idxInLine + 1}`))
                 : '単';
-              group.appendChild(buildRiderRow(num, role, stroke));
+              tbody.appendChild(buildRiderTr(num, role, stroke));
             });
-
-            grid.appendChild(group);
           });
-          el.riderInfoBody.appendChild(grid);
         } else {
-          const list = document.createElement('div');
-          list.className = 'flex flex-col gap-1.5';
           for (let num = 1; num <= state.riderCount; num++) {
             const info = findRiderLineInfo(num);
             const stroke = info.lineIndex !== -1 && info.line.length > 1
@@ -1862,10 +2040,13 @@
             const role = info.line.length > 1
               ? (info.indexInLine === 0 ? '先' : (info.indexInLine === 1 ? '番' : `${info.indexInLine + 1}`))
               : '単';
-            list.appendChild(buildRiderRow(num, role, stroke));
+            tbody.appendChild(buildRiderTr(num, role, stroke));
           }
-          el.riderInfoBody.appendChild(list);
         }
+
+        table.appendChild(tbody);
+        tableWrap.appendChild(table);
+        el.riderInfoBody.appendChild(tableWrap);
       }
 
       // ==========================================
@@ -2479,206 +2660,6 @@
         return true;
       }
 
-      // ==========================================
-      // AI画像読取（Gemini 3 Flash Preview）
-      // ==========================================
-      function getSavedGeminiApiKey() {
-        try {
-          return (localStorage.getItem(LOCAL_GEMINI_KEY) || '').trim();
-        } catch (e) {
-          return '';
-        }
-      }
-
-      function updateApiKeyUiState() {
-        const saved = getSavedGeminiApiKey();
-        if (el.ocrApiKeyInput) el.ocrApiKeyInput.value = saved;
-        if (el.ocrApiKeyState) {
-          el.ocrApiKeyState.textContent = saved
-            ? '状態: カスタムAPIキー保存済み（端末内のみ）'
-            : '状態: 未設定（Canvasプレビュー上では自動認証でそのまま動作します）';
-        }
-      }
-
-      function prepareImageForOcr(file) {
-        return new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onerror = () => reject(new Error('画像ファイルの読み込みに失敗しました'));
-          reader.onload = () => {
-            const dataUrl = reader.result;
-            const img = new Image();
-            img.onerror = () => {
-              // Canvas描画できない場合でも生データで送信を試みる
-              const parts = String(dataUrl).split(',');
-              resolve({
-                mimeType: file.type || 'image/jpeg',
-                base64: parts[1] || '',
-                previewUrl: dataUrl
-              });
-            };
-            img.onload = () => {
-              try {
-                const maxSide = 1600;
-                let w = img.naturalWidth || img.width;
-                let h = img.naturalHeight || img.height;
-                if (w > maxSide || h > maxSide) {
-                  const ratio = Math.min(maxSide / w, maxSide / h);
-                  w = Math.round(w * ratio);
-                  h = Math.round(h * ratio);
-                }
-                const canvas = document.createElement('canvas');
-                canvas.width = w;
-                canvas.height = h;
-                const ctx = canvas.getContext('2d');
-                ctx.fillStyle = '#ffffff';
-                ctx.fillRect(0, 0, w, h);
-                ctx.drawImage(img, 0, 0, w, h);
-                const compressedUrl = canvas.toDataURL('image/jpeg', 0.88);
-                resolve({
-                  mimeType: 'image/jpeg',
-                  base64: compressedUrl.split(',')[1],
-                  previewUrl: compressedUrl
-                });
-              } catch (err) {
-                const parts = String(dataUrl).split(',');
-                resolve({
-                  mimeType: file.type || 'image/jpeg',
-                  base64: parts[1] || '',
-                  previewUrl: dataUrl
-                });
-              }
-            };
-            img.src = dataUrl;
-          };
-          reader.readAsDataURL(file);
-        });
-      }
-
-      async function fetchWithExponentialBackoff(url, options, maxRetries = 4) {
-        let delay = 1000;
-        for (let attempt = 0; attempt <= maxRetries; attempt++) {
-          const response = await fetch(url, options);
-          if (response.ok || (response.status !== 429 && response.status < 500)) {
-            return response;
-          }
-          if (attempt === maxRetries) return response;
-          await new Promise(r => setTimeout(r, delay));
-          delay *= 2;
-        }
-        throw new Error('通信リトライ上限に達しました');
-      }
-
-      async function extractRaceDataFromImages(preparedImages) {
-        const apiKey = getSavedGeminiApiKey();
-        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-
-        const promptText = [
-          'これらの画像は日本の競輪の出走表・並び予想・成績画面のスクリーンショット（1枚または複数枚）です。',
-          '複数枚ある場合は、同じレースの左画面（競走得点・S/H/B・脚質など）と右画面（逃・捲・差・マ・1着・2着・3着・着外・勝率など）や直近成績画面が分かれているため、車番ごとに情報を統合してJSONで出力してください。',
-          '画像に写っていない項目は推測せず空文字 "" にしてください（0回として明記されている数値は "0" を入れてください）。',
-          '1. riderCount: 出走している車立て数（通常は 7 または 9）。',
-          '2. raceTitle: レース名・級班・距離・天候・風速などが写っていれば簡潔にまとめる（例：「S級特選 2025m 雨 東0.0m/s」）。無ければ ""。',
-          '3. lines: 「並び予想」欄のライン構成（左向き矢印「←」側が先頭）。例：「← 6 3 ・ 4 2 7 ・ 1 5」なら [[6,3],[4,2,7],[1,5]]。単騎は [9]。並び予想が一切写っていなければ空配列 []。',
-          '4. riders: 各車番（1〜riderCount）の選手情報配列。',
-          '   - number: 車番（1〜9の整数）',
-          '   - name: 選手名（スペースを除いた氏名。複数画像でフルネームと短縮名がある場合はフルネームを優先）',
-          '   - style: 「脚」欄の脚質（"逃"、"両"、"追" のいずれか。無ければ ""）',
-          '   - score: 「競走得点」の数値文字列（例："102.16"。無ければ ""）',
-          '   - aiMark: 「AI」欄の印（◎、○、▲、△、× など。無ければ ""）',
-          '   - s: 「S」欄の回数文字列（例："2"。無ければ ""）',
-          '   - h: 「H」欄の回数文字列（例："12"。無ければ ""）',
-          '   - b: 「B」欄の回数文字列（例："12"。無ければ ""）',
-          '   - nige: 決まり手「逃」欄の回数文字列（例："3"。無ければ ""）',
-          '   - makuri: 決まり手「捲」欄の回数文字列（例："4"。無ければ ""）',
-          '   - sashi: 決まり手「差」欄の回数文字列（例："8"。無ければ ""）',
-          '   - mark: 決まり手「マ」欄の回数文字列（例："2"。無ければ ""）',
-          '   - first: 「1着」欄の回数文字列（例："13"。無ければ ""）',
-          '   - second: 「2着」欄の回数文字列（例："2"。無ければ ""）',
-          '   - third: 「3着」欄の回数文字列（例："3"。無ければ ""）',
-          '   - out: 「着外」欄の回数文字列（例："4"。無ければ ""）',
-          '   - winRate: 「勝率」欄の数値文字列（例："59.0"。無ければ ""）',
-          '   - recentFinishes: 「直近成績」画面がある場合の直近レース着順推移（例："1-2-1" や "2・1・4"。無ければ ""）'
-        ].join('\n');
-
-        const parts = [{ text: promptText }];
-        preparedImages.forEach(img => {
-          parts.push({
-            inlineData: {
-              mimeType: img.mimeType || 'image/jpeg',
-              data: img.base64
-            }
-          });
-        });
-
-        const payload = {
-          contents: [{ role: 'user', parts }],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: 'OBJECT',
-              properties: {
-                riderCount: { type: 'INTEGER' },
-                raceTitle: { type: 'STRING' },
-                lines: {
-                  type: 'ARRAY',
-                  items: { type: 'ARRAY', items: { type: 'INTEGER' } }
-                },
-                riders: {
-                  type: 'ARRAY',
-                  items: {
-                    type: 'OBJECT',
-                    properties: {
-                      number: { type: 'INTEGER' },
-                      name: { type: 'STRING' },
-                      style: { type: 'STRING' },
-                      score: { type: 'STRING' },
-                      aiMark: { type: 'STRING' },
-                      s: { type: 'STRING' },
-                      h: { type: 'STRING' },
-                      b: { type: 'STRING' },
-                      nige: { type: 'STRING' },
-                      makuri: { type: 'STRING' },
-                      sashi: { type: 'STRING' },
-                      mark: { type: 'STRING' },
-                      first: { type: 'STRING' },
-                      second: { type: 'STRING' },
-                      third: { type: 'STRING' },
-                      out: { type: 'STRING' },
-                      winRate: { type: 'STRING' },
-                      recentFinishes: { type: 'STRING' }
-                    },
-                    required: ['number']
-                  }
-                }
-              },
-              required: ['riderCount', 'lines', 'riders']
-            }
-          }
-        };
-
-        const response = await fetchWithExponentialBackoff(apiUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-
-        if (!response.ok) {
-          const errBody = await response.text().catch(() => '');
-          const err = new Error(`APIエラー (${response.status})`);
-          err.status = response.status;
-          err.detail = errBody;
-          throw err;
-        }
-
-        const result = await response.json();
-        const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        const cleanedJson = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-        if (!cleanedJson) {
-          throw new Error('画像から情報を読み取れませんでした');
-        }
-        return JSON.parse(cleanedJson);
-      }
-
       function buildMergedRiderMetaMap(existingMeta, incomingRiders, riderCount, mergeMode) {
         const resultMeta = {};
         for (let n = 1; n <= riderCount; n++) {
@@ -2880,6 +2861,7 @@
         } else if (el.directOcrStatus) {
           el.directOcrStatus.classList.remove('hidden');
           el.directOcrSpinner.classList.remove('hidden');
+          if (el.btnDirectOpenApiKey) el.btnDirectOpenApiKey.classList.add('hidden');
           el.directOcrStatusText.textContent = `出走表 ${files.length}枚を${modeLabel}中...`;
           el.directOcrStatusText.className = 'font-bold text-cyan-300';
           el.directOcrStatusSub.textContent = '競走得点・S/H/B・決まり手・着順を解析して予想画面に反映します';
@@ -2897,6 +2879,7 @@
           if (isDirect) {
             const summary = applyOcrResultDirectlyToState(extracted, mergeMode);
             el.directOcrSpinner.classList.add('hidden');
+            if (el.btnDirectOpenApiKey) el.btnDirectOpenApiKey.classList.add('hidden');
             el.directOcrStatusText.textContent = `${modeLabel}完了！（${summary.metricsText}を反映）`;
             el.directOcrStatusText.className = 'font-bold text-emerald-400';
             el.directOcrStatusSub.textContent = mergeMode
@@ -2916,24 +2899,41 @@
             showToast(`${summary.metricsText}を取り込みました！`);
           }
         } catch (err) {
-          const isAuthErr = err && (err.status === 400 || err.status === 401 || err.status === 403);
-          const errSub = isAuthErr
-            ? '外部サイト（GitHub Pages等）から利用する場合は、「並び設定」内のGemini APIキー設定欄に無料キーを保存してから再実行してください。'
-            : '通信状態や画像の鮮明さを確認してもう一度お試しください。';
+          const isAuthErr = Boolean(err && (err.isAuth || err.status === 401 || err.status === 403));
+          const isRateLimit = Boolean(err && err.status === 429);
+          const hasCustomKey = Boolean(getSavedGeminiApiKey());
+          let errTitle = '画像の読み取りに失敗しました';
+          let errSub = '';
+
+          if (isAuthErr) {
+            errTitle = hasCustomKey ? 'APIキー認証エラー' : 'Gemini APIキーが未設定です';
+            errSub = hasCustomKey
+              ? '保存されているGemini APIキーが無効か権限がありません。Google AI Studioで発行したキーを確認してください。'
+              : 'GitHub Pages等の公開サイトから使う場合は、右の「APIキー設定」から無料のGemini APIキーを1度保存すると読み込めるようになります。';
+          } else if (isRateLimit) {
+            errTitle = 'アクセスが集中しています (429)';
+            errSub = '無料枠の連続リクエスト制限に達しました。10〜30秒ほど待ってからもう一度お試しください。';
+          } else {
+            const reason = err?.message ? `（詳細: ${String(err.message).slice(0, 90)}）` : '';
+            errSub = `通信状態や画像形式を確認してもう一度お試しください。${reason}`;
+          }
 
           if (isDirect && el.directOcrStatus) {
             el.directOcrSpinner.classList.add('hidden');
-            el.directOcrStatusText.textContent = '画像の読み取りに失敗しました';
+            el.directOcrStatusText.textContent = errTitle;
             el.directOcrStatusText.className = 'font-bold text-rose-400';
             el.directOcrStatusSub.textContent = errSub;
+            if (el.btnDirectOpenApiKey) {
+              el.btnDirectOpenApiKey.classList.toggle('hidden', !isAuthErr);
+            }
           } else {
             el.ocrSpinner.classList.add('hidden');
-            el.ocrStatusText.textContent = '画像の読み取りに失敗しました';
+            el.ocrStatusText.textContent = errTitle;
             el.ocrStatusText.className = 'text-rose-400';
             el.ocrStatusSub.textContent = errSub;
             if (isAuthErr && el.ocrApiKeyDetails) el.ocrApiKeyDetails.open = true;
           }
-          showToast('画像の自動読取に失敗しました', 'error');
+          showToast(errTitle, 'error');
         } finally {
           isOcrRunning = false;
           if (el.ocrImageInput) el.ocrImageInput.value = '';
@@ -3201,6 +3201,9 @@
           pendingOcrMerge = true;
           el.directOcrInput.click();
         });
+        if (el.btnDirectOpenApiKey) {
+          el.btnDirectOpenApiKey.addEventListener('click', openApiKeySettings);
+        }
         el.directOcrInput.addEventListener('change', (e) => {
           if (e.target.files && e.target.files.length > 0) {
             handleOcrFilesSelected(e.target.files, 'direct', pendingOcrMerge);
