@@ -12,6 +12,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#020617" />
   <meta name="format-detection" content="telephone=no" />
+  <link id="favicon-link" rel="icon" type="image/svg+xml" href="" />
   <link id="apple-touch-icon-link" rel="apple-touch-icon" sizes="180x180" href="" />
 
   <!-- Tailwind CSS -->
@@ -146,15 +147,36 @@
   <header class="sticky top-0 z-40 bg-slate-950/92 backdrop-blur-md border-b border-slate-800/90 safe-header">
     <div class="max-w-5xl mx-auto px-3 pb-2 flex items-center justify-between gap-2">
       <div class="flex items-center gap-2 min-w-0">
-        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-cyan-400 via-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-cyan-500/20 shrink-0">
-          <svg class="w-4 h-4 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="9" />
-            <path d="M12 3v18M3 12h18" />
+        <!-- スマート幾何学SVGシンボル（バンク軌道×エアロライン） -->
+        <div class="w-8 h-8 rounded-xl bg-slate-900/90 border border-slate-700/80 flex items-center justify-center shadow-lg shadow-cyan-500/10 shrink-0 relative overflow-hidden">
+          <div class="absolute inset-0 bg-gradient-to-br from-cyan-400/15 via-transparent to-emerald-400/10 pointer-events-none"></div>
+          <svg class="w-5 h-5 relative z-10" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <linearGradient id="ksim-grad-main" x1="3" y1="24" x2="29" y2="8" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#34d399" />
+                <stop offset="55%" stop-color="#38bdf8" />
+                <stop offset="100%" stop-color="#f8fafc" />
+              </linearGradient>
+              <linearGradient id="ksim-grad-sub" x1="6" y1="22" x2="26" y2="10" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.2" />
+                <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.85" />
+              </linearGradient>
+            </defs>
+            <!-- 外周バンク軌道（傾斜楕円） -->
+            <ellipse cx="16" cy="16" rx="12.5" ry="6.4" transform="rotate(-22 16 16)" stroke="url(#ksim-grad-sub)" stroke-width="1.6" />
+            <!-- スピードエアロライン（前方を切り裂く主軌道） -->
+            <path d="M5.2 21.8C9.8 19.6 18.8 13.8 26.8 9.2" stroke="url(#ksim-grad-main)" stroke-width="2.4" stroke-linecap="round" />
+            <path d="M9.5 23.2C14.2 21.1 20.6 16.9 25.8 13.8" stroke="#34d399" stroke-opacity="0.7" stroke-width="1.35" stroke-linecap="round" />
+            <!-- 先頭ラインのシャープなノーズドット -->
+            <circle cx="26.8" cy="9.2" r="2.1" fill="#f8fafc" />
           </svg>
         </div>
         <div class="min-w-0">
-          <h1 class="text-sm sm:text-base font-black tracking-tight text-white leading-tight truncate">競輪 展開シミュレーター</h1>
-          <p id="header-lineup-summary" class="text-[10px] sm:text-xs text-cyan-300/90 font-bold truncate">9車: 1-2-3 / 4-5-6 / 7-8-9</p>
+          <div class="flex items-baseline gap-1 leading-none">
+            <h1 class="text-[13px] sm:text-sm font-black tracking-[0.14em] text-white uppercase">KEIRIN</h1>
+            <span class="text-[11px] sm:text-xs font-black tracking-[0.12em] bg-gradient-to-r from-emerald-300 to-cyan-300 bg-clip-text text-transparent">SIM</span>
+          </div>
+          <p id="header-lineup-summary" class="text-[10px] sm:text-[11px] text-slate-400 font-mono font-bold truncate mt-0.5">9車: 1-2-3 / 4-5-6 / 7-8-9</p>
         </div>
       </div>
 
@@ -1001,6 +1023,30 @@
 
       function generateAppleTouchIcon() {
         try {
+          // 1. 統一デザインのSVGファビコンを設定
+          const faviconLink = document.getElementById('favicon-link');
+          if (faviconLink) {
+            const svgMarkup = [
+              '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">',
+              '<defs>',
+              '<linearGradient id="bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">',
+              '<stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#020617"/>',
+              '</linearGradient>',
+              '<linearGradient id="g1" x1="8" y1="48" x2="56" y2="16" gradientUnits="userSpaceOnUse">',
+              '<stop offset="0%" stop-color="#34d399"/><stop offset="55%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#f8fafc"/>',
+              '</linearGradient>',
+              '</defs>',
+              '<rect width="64" height="64" rx="16" fill="url(#bg)"/>',
+              '<ellipse cx="32" cy="32" rx="23" ry="11.5" transform="rotate(-22 32 32)" fill="none" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="2.8"/>',
+              '<path d="M11 43.5C20 39 38 27.5 53.5 18.5" fill="none" stroke="url(#g1)" stroke-width="4.6" stroke-linecap="round"/>',
+              '<path d="M19.5 46.5C28.5 42.2 41 34 51.5 27.5" fill="none" stroke="#34d399" stroke-opacity="0.72" stroke-width="2.5" stroke-linecap="round"/>',
+              '<circle cx="53.5" cy="18.5" r="4.2" fill="#f8fafc"/>',
+              '</svg>'
+            ].join('');
+            faviconLink.href = `data:image/svg+xml,${encodeURIComponent(svgMarkup)}`;
+          }
+
+          // 2. iOSホーム画面用 apple-touch-icon (180x180 PNG) を統一デザインで生成
           const link = document.getElementById('apple-touch-icon-link');
           if (!link) return;
           const c = document.createElement('canvas');
@@ -1009,41 +1055,75 @@
           const ctx = c.getContext('2d');
           if (!ctx) return;
 
-          const grad = ctx.createLinearGradient(0, 0, 180, 180);
-          grad.addColorStop(0, '#0f172a');
-          grad.addColorStop(1, '#020617');
-          ctx.fillStyle = grad;
+          // ダークスレート背景
+          const bgGrad = ctx.createLinearGradient(0, 0, 180, 180);
+          bgGrad.addColorStop(0, '#0f172a');
+          bgGrad.addColorStop(0.55, '#091124');
+          bgGrad.addColorStop(1, '#020617');
+          ctx.fillStyle = bgGrad;
           ctx.fillRect(0, 0, 180, 180);
 
-          // バンク楕円
-          ctx.strokeStyle = '#38bdf8';
-          ctx.lineWidth = 8;
+          // 繊細なラジアルグロウ
+          const glow = ctx.createRadialGradient(118, 56, 8, 90, 90, 115);
+          glow.addColorStop(0, 'rgba(56, 189, 248, 0.24)');
+          glow.addColorStop(0.55, 'rgba(52, 211, 153, 0.08)');
+          glow.addColorStop(1, 'rgba(2, 6, 23, 0)');
+          ctx.fillStyle = glow;
+          ctx.fillRect(0, 0, 180, 180);
+
+          // 傾斜バンク軌道（外周楕円）
+          ctx.save();
+          ctx.translate(90, 82);
+          ctx.rotate(-22 * Math.PI / 180);
+          const orbitGrad = ctx.createLinearGradient(-64, 0, 64, 0);
+          orbitGrad.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
+          orbitGrad.addColorStop(1, 'rgba(56, 189, 248, 0.85)');
+          ctx.strokeStyle = orbitGrad;
+          ctx.lineWidth = 6.5;
           ctx.beginPath();
-          ctx.ellipse(90, 96, 66, 38, 0, 0, Math.PI * 2);
+          ctx.ellipse(0, 0, 64, 31, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+
+          // メインエアロライン（エメラルド→シアン→ホワイト）
+          const lineGrad = ctx.createLinearGradient(28, 116, 150, 48);
+          lineGrad.addColorStop(0, '#34d399');
+          lineGrad.addColorStop(0.58, '#38bdf8');
+          lineGrad.addColorStop(1, '#f8fafc');
+          ctx.strokeStyle = lineGrad;
+          ctx.lineWidth = 11.5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(30, 114);
+          ctx.quadraticCurveTo(88, 86, 148, 50);
           ctx.stroke();
 
-          // 車番トークン3つ
-          const tokens = [
-            { x: 52, y: 74, bg: '#f8fafc', fg: '#0f172a', n: '1' },
-            { x: 90, y: 66, bg: '#dc2626', fg: '#ffffff', n: '3' },
-            { x: 128, y: 74, bg: '#2563eb', fg: '#ffffff', n: '4' }
-          ];
-          tokens.forEach(t => {
-            ctx.fillStyle = t.bg;
-            ctx.beginPath();
-            ctx.arc(t.x, t.y, 19, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = t.fg;
-            ctx.font = '900 22px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(t.n, t.x, t.y + 1);
-          });
+          // サブエアロライン
+          ctx.strokeStyle = 'rgba(52, 211, 153, 0.72)';
+          ctx.lineWidth = 5.5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(52, 121);
+          ctx.quadraticCurveTo(100, 99, 142, 74);
+          ctx.stroke();
 
-          ctx.fillStyle = '#38bdf8';
-          ctx.font = '900 22px sans-serif';
+          // 先頭ノーズドット（発光リング付き）
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+          ctx.beginPath();
+          ctx.arc(148, 50, 15, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#f8fafc';
+          ctx.beginPath();
+          ctx.arc(148, 50, 8.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          // ミニマルな下部ワードマーク
+          ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+          ctx.font = '900 18px Inter, -apple-system, sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText('競輪シミュ', 90, 152);
+          ctx.textBaseline = 'middle';
+          ctx.fillText('KEIRIN SIM', 90, 152);
 
           link.href = c.toDataURL('image/png');
         } catch (e) { /* ignore */ }
