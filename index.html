@@ -121,25 +121,29 @@
         </div>
         <div class="min-w-0">
           <h1 class="text-sm sm:text-base font-black tracking-tight text-white leading-tight truncate">競輪 展開シミュレーター</h1>
-          <div id="header-lineup-summary" class="text-[11px] font-bold text-cyan-300 truncate">9車: 1-2-3 / 4-5-6 / 7-8-9</div>
+          <p id="header-lineup-summary" class="text-[10px] sm:text-xs text-cyan-300/90 font-bold truncate">9車: 1-2-3 / 4-5-6 / 7-8-9</p>
         </div>
       </div>
 
-      <div class="flex items-center gap-1.5 shrink-0">
-        <button id="btn-quick-ocr" type="button" class="px-2.5 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 active:scale-95 text-cyan-300 border border-cyan-500/40 text-xs font-black transition flex items-center gap-1" title="出走表スクショから自動取込">
+      <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        <button id="btn-quick-ocr" type="button" class="px-2 sm:px-2.5 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 active:scale-95 text-cyan-300 border border-cyan-500/40 text-[11px] sm:text-xs font-black transition flex items-center gap-1" title="出走表スクショから自動取込">
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.5" /><polyline points="21 15 16 10 5 21" />
           </svg>
           <span>読込</span>
         </button>
 
-        <button id="btn-open-lineup" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-100 border border-slate-700 text-xs font-bold transition">
-          並び設定
+        <button id="btn-open-lineup" type="button" class="px-2 sm:px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-100 border border-slate-700 text-[11px] sm:text-xs font-bold transition">
+          並び
         </button>
 
-        <button id="btn-open-history" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-100 border border-slate-700 text-xs font-bold transition relative">
+        <button id="btn-open-history" type="button" class="px-2 sm:px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-100 border border-slate-700 text-[11px] sm:text-xs font-bold transition relative">
           履歴
-          <span id="history-count-badge" class="hidden ml-1 px-1.5 py-0.5 rounded-full bg-cyan-500 text-slate-950 text-[10px] font-black leading-none">0</span>
+          <span id="history-count-badge" class="hidden ml-0.5 px-1.5 py-0.5 rounded-full bg-cyan-500 text-slate-950 text-[10px] font-black leading-none">0</span>
+        </button>
+
+        <button id="btn-open-reset" type="button" class="px-2 sm:px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 active:scale-95 text-rose-300 border border-rose-500/40 text-[11px] sm:text-xs font-bold transition" title="選手データ・配置・メモのリセットメニューを開く">
+          リセット
         </button>
       </div>
     </div>
@@ -483,7 +487,13 @@
           <summary class="text-xs font-bold text-slate-300 cursor-pointer select-none">
             選手名・脚質・競走得点・決まり手・着順を確認/編集する（任意）
           </summary>
-          <div id="rider-details-editor" class="grid grid-cols-1 gap-2 mt-3"></div>
+          <div class="flex items-center justify-between gap-2 mt-2.5">
+            <span class="text-[11px] text-slate-400">入力済みの選手名や成績をまとめて空にできます</span>
+            <button id="btn-clear-draft-riders" type="button" class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 active:scale-95 text-rose-300 border border-rose-500/40 text-[11px] font-bold transition shrink-0">
+              選手データを一括クリア
+            </button>
+          </div>
+          <div id="rider-details-editor" class="grid grid-cols-1 gap-2 mt-2.5"></div>
         </details>
       </div>
 
@@ -527,6 +537,61 @@
 
         <!-- 履歴一覧 -->
         <div id="history-list" class="flex flex-col gap-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- モーダル3: 選択式リセットメニュー -->
+  <!-- ========================================== -->
+  <div id="reset-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm sm:text-base font-black text-white">リセットメニュー</h3>
+        <button id="btn-close-reset" type="button" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center text-sm font-black">✕</button>
+      </div>
+
+      <div class="p-4 flex flex-col gap-2.5">
+        <p class="text-[11px] text-slate-400 leading-relaxed">
+          消したい項目を選んでタップしてください。<br />
+          <span class="text-emerald-400 font-bold">※保存済みの「予想履歴」と「Gemini APIキー」は保護され、消えません。</span>
+        </p>
+
+        <button id="btn-reset-rider-meta" type="button" class="w-full text-left p-3 rounded-xl bg-slate-950/85 hover:bg-slate-800/80 active:scale-[0.99] border border-slate-800 hover:border-cyan-500/50 transition flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-xs sm:text-sm font-black text-white">選手名・出走データのみクリア</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">選手名・脚質・得点・決まり手・着順・レース名を消去（並びと配置は維持）</div>
+          </div>
+          <span class="text-xs font-black text-cyan-400 shrink-0">実行</span>
+        </button>
+
+        <button id="btn-reset-all-scenes" type="button" class="w-full text-left p-3 rounded-xl bg-slate-950/85 hover:bg-slate-800/80 active:scale-[0.99] border border-slate-800 hover:border-amber-500/50 transition flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-xs sm:text-sm font-black text-white">全6シーンの配置を初期隊列に戻す</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">①初手〜⑥ゴールの位置とステータスを初期化（並び・選手データ・メモは維持）</div>
+          </div>
+          <span class="text-xs font-black text-amber-300 shrink-0">実行</span>
+        </button>
+
+        <button id="btn-reset-memo-only" type="button" class="w-full text-left p-3 rounded-xl bg-slate-950/85 hover:bg-slate-800/80 active:scale-[0.99] border border-slate-800 hover:border-slate-600 transition flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-xs sm:text-sm font-black text-white">予想メモのみ消去</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">展開予想メモ欄のテキストだけを空にします</div>
+          </div>
+          <span class="text-xs font-black text-slate-300 shrink-0">実行</span>
+        </button>
+
+        <button id="btn-reset-new-race" type="button" class="w-full text-left p-3 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 active:scale-[0.99] border border-rose-500/40 transition flex items-center justify-between gap-2 mt-1">
+          <div class="min-w-0">
+            <div class="text-xs sm:text-sm font-black text-rose-300">新レース用に丸ごと初期化</div>
+            <div class="text-[11px] text-rose-200/75 mt-0.5">選手データ・メモ・全シーン配置・並びをすべて白紙に戻して次のレースへ</div>
+          </div>
+          <span class="text-xs font-black text-rose-300 shrink-0">初期化</span>
+        </button>
+      </div>
+
+      <div class="px-4 py-3 border-t border-slate-800 bg-slate-950/60 flex justify-end">
+        <button id="btn-cancel-reset" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300">閉じる</button>
       </div>
     </div>
   </div>
@@ -637,6 +702,7 @@
         btnOpenLineup: document.getElementById('btn-open-lineup'),
         btnOpenHistory: document.getElementById('btn-open-history'),
         historyCountBadge: document.getElementById('history-count-badge'),
+        btnOpenReset: document.getElementById('btn-open-reset'),
 
         phaseTabs: document.getElementById('phase-tabs'),
         btnPlayAnim: document.getElementById('btn-play-anim'),
@@ -705,6 +771,7 @@
         lineNumberPalette: document.getElementById('line-number-palette'),
         lineupError: document.getElementById('lineup-error'),
         riderDetailsCollapse: document.getElementById('rider-details-collapse'),
+        btnClearDraftRiders: document.getElementById('btn-clear-draft-riders'),
         riderDetailsEditor: document.getElementById('rider-details-editor'),
         btnCancelLineup: document.getElementById('btn-cancel-lineup'),
         btnApplyLineup: document.getElementById('btn-apply-lineup'),
@@ -716,6 +783,14 @@
         btnSaveHistoryOverwrite: document.getElementById('btn-save-history-overwrite'),
         historySearchInput: document.getElementById('history-search-input'),
         historyList: document.getElementById('history-list'),
+
+        resetModal: document.getElementById('reset-modal'),
+        btnCloseReset: document.getElementById('btn-close-reset'),
+        btnCancelReset: document.getElementById('btn-cancel-reset'),
+        btnResetRiderMeta: document.getElementById('btn-reset-rider-meta'),
+        btnResetAllScenes: document.getElementById('btn-reset-all-scenes'),
+        btnResetMemoOnly: document.getElementById('btn-reset-memo-only'),
+        btnResetNewRace: document.getElementById('btn-reset-new-race'),
 
         toastContainer: document.getElementById('toast-container'),
         toastBody: document.getElementById('toast-body')
@@ -1797,8 +1872,10 @@
         const scene = state.scenes[phase.id];
         if (!scene) return;
 
-        el.headerLineupSummary.textContent = `${state.riderCount}車: ${formatLinesText(state.lines)}`;
-        el.stagePhaseTitle.textContent = phase.title;
+        if (el.headerLineupSummary) {
+          el.headerLineupSummary.textContent = `${state.riderCount}車: ${formatLinesText(state.lines)}`;
+        }
+        if (el.stagePhaseTitle) el.stagePhaseTitle.textContent = phase.title;
         if (el.liveOrderPhaseLabel) el.liveOrderPhaseLabel.textContent = phase.short;
         if (el.memoTextarea && el.memoTextarea.value !== state.memo) {
           el.memoTextarea.value = state.memo;
@@ -3095,6 +3172,63 @@
       }
 
       // ==========================================
+      // 選択式リセットメニュー管理（履歴・APIキーは保護）
+      // ==========================================
+      function openResetModal() {
+        if (isAnimating) stopAnimation();
+        el.resetModal.classList.remove('hidden');
+      }
+
+      function closeResetModal() {
+        el.resetModal.classList.add('hidden');
+      }
+
+      function clearRiderMetaOnly() {
+        state.riderMeta = {};
+        state.raceTitle = '';
+        if (el.directOcrStatus) el.directOcrStatus.classList.add('hidden');
+        saveStateToStorage();
+        renderAll();
+        closeResetModal();
+        showToast('選手名・出走データを一括クリアしました');
+      }
+
+      function resetAllScenesOnly() {
+        resetAllScenesFromLineup();
+        saveStateToStorage();
+        renderAll();
+        closeResetModal();
+        showToast('全6シーンの配置を初期隊列に戻しました');
+      }
+
+      function clearMemoOnly() {
+        state.memo = '';
+        if (el.memoTextarea) el.memoTextarea.value = '';
+        saveStateToStorage();
+        closeResetModal();
+        showToast('予想メモを消去しました');
+      }
+
+      function resetForNewRace() {
+        state.riderMeta = {};
+        state.raceTitle = '';
+        state.memo = '';
+        if (el.memoTextarea) el.memoTextarea.value = '';
+        state.lines = state.riderCount === 7
+          ? [[1, 2, 3], [4, 5], [6, 7]]
+          : [[1, 2, 3], [4, 5, 6], [7, 8, 9]];
+        state.activeHistoryId = null;
+        state.activeHistoryTitle = '';
+        state.betStrategy = 'auto';
+        if (el.directOcrStatus) el.directOcrStatus.classList.add('hidden');
+        resetAllScenesFromLineup();
+        saveStateToStorage();
+        renderAll();
+        closeResetModal();
+        showToast('新レース用に初期化しました（履歴・APIキーは保護）');
+      }
+
+      // ==========================================
       // イベントリスナー登録
       // ==========================================
       function bindEvents() {
@@ -3348,34 +3482,62 @@
         el.btnSaveHistoryNew.addEventListener('click', () => saveCurrentToHistory(false));
         el.btnSaveHistoryOverwrite.addEventListener('click', () => saveCurrentToHistory(true));
         el.historySearchInput.addEventListener('input', renderHistoryList);
+
+        // 並び設定内の選手データ一括クリア
+        if (el.btnClearDraftRiders) {
+          el.btnClearDraftRiders.addEventListener('click', () => {
+            modalDraft.riderMeta = {};
+            modalDraft.raceTitle = '';
+            renderLineupModal();
+            showToast('選手名・成績の入力欄をクリアしました');
+          });
+        }
+
+        // リセットメニューモーダル
+        el.btnOpenReset.addEventListener('click', openResetModal);
+        el.btnCloseReset.addEventListener('click', closeResetModal);
+        el.btnCancelReset.addEventListener('click', closeResetModal);
+        el.resetModal.addEventListener('click', (e) => {
+          if (e.target === el.resetModal) closeResetModal();
+        });
+        el.btnResetRiderMeta.addEventListener('click', clearRiderMetaOnly);
+        el.btnResetAllScenes.addEventListener('click', resetAllScenesOnly);
+        el.btnResetMemoOnly.addEventListener('click', clearMemoOnly);
+        el.btnResetNewRace.addEventListener('click', resetForNewRace);
       }
 
       // ==========================================
       // 初期化起動
       // ==========================================
       function init() {
-        generateAppleTouchIcon();
-        loadHistoryFromStorage();
-        const restored = loadStateFromStorage();
-        if (!restored) {
-          resetAllScenesFromLineup();
-        }
-        bindEvents();
-        renderAll();
+        try {
+          generateAppleTouchIcon();
+          loadHistoryFromStorage();
+          const restored = loadStateFromStorage();
+          if (!restored) {
+            resetAllScenesFromLineup();
+          }
+          bindEvents();
+          renderAll();
 
-        // レイアウト確定後にSVGラインを正確な幅で再描画
-        requestAnimationFrame(() => {
-          const scene = state.scenes[PHASES[state.currentPhaseIndex].id];
-          if (scene) renderStageRiders(scene.riders);
-        });
-
-        // バンクサイズ変化（初回レイアウト確定・回転等）を監視してラインを再描画
-        if (typeof ResizeObserver !== 'undefined' && el.bankStage) {
-          const ro = new ResizeObserver(() => {
+          // レイアウト確定後にSVGラインを正確な幅で再描画
+          requestAnimationFrame(() => {
             const scene = state.scenes[PHASES[state.currentPhaseIndex].id];
-            if (!dragSession && scene) renderStageRiders(scene.riders);
+            if (scene) renderStageRiders(scene.riders);
           });
-          ro.observe(el.bankStage);
+
+          // バンクサイズ変化（初回レイアウト確定・回転等）を監視してラインを再描画
+          if (typeof ResizeObserver !== 'undefined' && el.bankStage) {
+            const ro = new ResizeObserver(() => {
+              const scene = state.scenes[PHASES[state.currentPhaseIndex].id];
+              if (!dragSession && scene) renderStageRiders(scene.riders);
+            });
+            ro.observe(el.bankStage);
+          }
+        } catch (err) {
+          console.error('初期化エラー:', err);
+          resetAllScenesFromLineup();
+          renderAll();
         }
       }
 
