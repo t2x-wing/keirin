@@ -96,6 +96,39 @@
     .rider-token.is-animating {
       transition: left 850ms cubic-bezier(0.45, 0.05, 0.2, 1), top 850ms cubic-bezier(0.45, 0.05, 0.2, 1);
     }
+    .rider-token.is-raf-anim {
+      transition: none !important;
+    }
+
+    /* 再生時のバンク走行スピードライン（速度はCSS変数でリアルタイム制御） */
+    .bank-speed-lines {
+      background-image: repeating-linear-gradient(
+        90deg,
+        transparent 0px,
+        transparent 68px,
+        rgba(56, 189, 248, 0.14) 68px,
+        rgba(56, 189, 248, 0.14) 98px,
+        transparent 98px,
+        transparent 160px
+      );
+      background-size: 160px 100%;
+      opacity: 0;
+      transition: opacity 260ms ease;
+    }
+    .bank-speed-lines.is-active {
+      opacity: 1;
+    }
+
+    /* フェーズ切替テロップ演出 */
+    #stage-phase-banner {
+      opacity: 0;
+      transform: translate(-50%, -8px) scale(0.96);
+      transition: opacity 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #stage-phase-banner.is-show {
+      opacity: 1;
+      transform: translate(-50%, 0) scale(1);
+    }
 
     /* スクロールバー非表示ユーティリティ */
     .no-scrollbar::-webkit-scrollbar {
@@ -165,6 +198,39 @@
           <span id="play-btn-label">展開再生</span>
         </button>
       </div>
+
+      <!-- 再生コントロール（コマ送り・進捗バー・速度切替・軌跡ON/OFF） -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-800/80">
+        <div class="flex items-center gap-1 shrink-0">
+          <button id="btn-prev-phase" type="button" class="px-2 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 active:scale-95 text-[11px] font-bold text-slate-300 border border-slate-800 disabled:opacity-35 transition">
+            ◀ 前
+          </button>
+          <button id="btn-next-phase" type="button" class="px-2 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 active:scale-95 text-[11px] font-bold text-slate-300 border border-slate-800 disabled:opacity-35 transition">
+            次 ▶
+          </button>
+        </div>
+
+        <div class="flex-1 min-w-[110px] flex flex-col gap-0.5">
+          <div class="flex items-center justify-between text-[10px] font-bold">
+            <span id="anim-status-label" class="text-slate-400 truncate">フェーズを選択または展開再生</span>
+            <span id="anim-step-label" class="text-cyan-300 font-mono shrink-0 ml-1">1/6</span>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-slate-950 overflow-hidden border border-slate-800">
+            <div id="anim-progress-fill" class="h-full bg-gradient-to-r from-cyan-400 via-emerald-400 to-amber-400 transition-all duration-150" style="width: 16%;"></div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1 shrink-0">
+          <div class="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800">
+            <button type="button" data-anim-speed="0.7" class="anim-speed-btn px-1.5 py-0.5 rounded text-[10px] font-black transition text-slate-400 hover:text-white">0.7x</button>
+            <button type="button" data-anim-speed="1" class="anim-speed-btn px-1.5 py-0.5 rounded text-[10px] font-black transition bg-cyan-500 text-slate-950">1x</button>
+            <button type="button" data-anim-speed="1.5" class="anim-speed-btn px-1.5 py-0.5 rounded text-[10px] font-black transition text-slate-400 hover:text-white">1.5x</button>
+          </div>
+          <button id="btn-toggle-trail" type="button" class="px-2 py-1 rounded-lg text-[10px] font-black border transition bg-cyan-500/15 text-cyan-300 border-cyan-500/40" title="直前シーンからの動きの矢印・軌跡を表示">
+            軌跡ON
+          </button>
+        </div>
+      </div>
     </section>
 
     <!-- 2. バンクステージ（タッチ操作エリア） -->
@@ -197,6 +263,9 @@
       <div id="bank-stage" class="relative w-full h-[270px] sm:h-[320px] overflow-hidden">
         <!-- 進行方向ラベル＆走路ガイド -->
         <div class="absolute inset-0 pointer-events-none z-0">
+          <!-- 再生時の走行スピードライン演出 -->
+          <div id="bank-speed-lines" class="bank-speed-lines absolute inset-0"></div>
+
           <!-- ゴールライン（左端付近） -->
           <div class="absolute top-0 bottom-0 left-[8%] w-px border-l-2 border-dashed border-amber-400/35"></div>
           <div class="absolute top-2 left-[8%] translate-x-1.5 text-[10px] font-black text-amber-300/75 tracking-wider">GOAL / 先頭</div>
@@ -212,10 +281,19 @@
           <div class="absolute right-2.5 bottom-2 text-[10px] font-bold text-sky-300/70">内コース（イン・先行）</div>
         </div>
 
+        <!-- 展開フェーズ切替テロップ演出 -->
+        <div id="stage-phase-banner" class="absolute top-3 left-1/2 z-30 pointer-events-none px-3.5 py-1.5 rounded-2xl bg-slate-950/90 border border-cyan-400/60 shadow-2xl text-center backdrop-blur-sm max-w-[85%]">
+          <div id="stage-phase-banner-title" class="text-xs sm:text-sm font-black text-white leading-tight whitespace-nowrap"></div>
+          <div id="stage-phase-banner-sub" class="text-[10px] font-bold text-cyan-300 leading-tight mt-0.5 whitespace-nowrap"></div>
+        </div>
+
         <!-- 右上：ライン凡例バッジ -->
         <div id="stage-line-legend" class="absolute top-2 right-2 z-10 flex flex-wrap justify-end gap-1 pointer-events-none max-w-[68%]">
           <!-- JSで更新 -->
         </div>
+
+        <!-- 動きの軌跡・矢印 SVG レイヤー -->
+        <svg id="trail-layer" class="absolute inset-0 w-full h-full pointer-events-none z-10" xmlns="http://www.w3.org/2000/svg"></svg>
 
         <!-- ライン接続線 SVG レイヤー -->
         <svg id="line-links-layer" class="absolute inset-0 w-full h-full pointer-events-none z-10" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -240,6 +318,35 @@
         <!-- 選択中選手の出走データクイックバー -->
         <div id="selected-rider-stats" class="hidden rounded-xl bg-slate-950/85 border border-slate-800 px-2.5 py-1.5 text-[11px] text-slate-300 flex flex-wrap items-center gap-x-2.5 gap-y-1">
           <!-- JSで更新 -->
+        </div>
+
+        <!-- リアルタイム展開予測コメントパネル -->
+        <div id="tactical-comment-panel" class="rounded-xl bg-gradient-to-br from-slate-950 via-slate-950 to-cyan-950/35 border border-cyan-500/30 p-2.5 flex flex-col gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="w-2 h-2 rounded-full bg-amber-400 shrink-0 animate-pulse"></span>
+              <span class="text-xs font-black text-white">展開予測コメント</span>
+              <span id="tactical-target-badge" class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/35 truncate max-w-[140px]">全体展開</span>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button id="btn-copy-tactical-memo" type="button" class="px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-800 active:scale-95 text-[10px] font-bold text-cyan-300 border border-slate-700 transition">
+                メモ追記
+              </button>
+              <button id="btn-toggle-tactical" type="button" class="px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-[10px] font-bold text-slate-400 border border-slate-800 transition">
+                閉じる
+              </button>
+            </div>
+          </div>
+
+          <div id="tactical-comment-body" class="flex flex-col gap-1.5">
+            <div id="tactical-main-comment" class="text-xs text-slate-200 leading-relaxed">
+              <!-- JSでリアルタイム更新 -->
+            </div>
+            <div id="tactical-tags-list" class="flex flex-wrap gap-1.5">
+              <!-- JSでリアルタイム更新 -->
+            </div>
+            <div id="tactical-hint-text" class="hidden text-[10px] text-slate-400 leading-snug pt-0.5 border-t border-slate-800/70"></div>
+          </div>
         </div>
       </div>
     </section>
@@ -672,6 +779,9 @@
         betStrategy: 'auto',
         infoViewMode: 'line',
         infoCollapsed: false,
+        animSpeed: 1,
+        showTrail: true,
+        tacticalCollapsed: false,
         activeHistoryId: null,
         activeHistoryTitle: ''
       };
@@ -687,11 +797,25 @@
       let dragSession = null;
       let isAnimating = false;
       let animTimers = [];
+      let animRafId = null;
+      let animBannerTimer = null;
+      let bgScrollOffsetPx = 0;
+      let lastTacticalUpdateTs = 0;
+      let lastTacticalSummaryText = '';
       let isOcrRunning = false;
       let pendingOcrTarget = 'modal';
       let pendingOcrMerge = false;
       let pendingDeleteHistoryId = null;
       let toastTimer = null;
+
+      // フェーズ間の再生テンポ＆演出プロファイル（競輪らしい緩急）
+      const TRANSITION_PROFILES = {
+        'start->akaban': { duration: 1500, hold: 380, speedPx: 80, easing: 'easeInOutQuad', label: '押さえ・位置取り開始' },
+        'akaban->dasho': { duration: 1320, hold: 400, speedPx: 155, easing: 'easeInOutCubic', label: '打鐘！ペースアップ' },
+        'dasho->final_hs': { duration: 1120, hold: 360, speedPx: 260, easing: 'easeInQuad', label: 'ホーム全開！先行・カマシ' },
+        'final_hs->final_bs': { duration: 1050, hold: 420, speedPx: 340, easing: 'easeInOutCubic', label: '最終BS！捲り・番手の攻防' },
+        'final_bs->goal': { duration: 1300, hold: 700, speedPx: 290, easing: 'easeOutCubic', label: 'ゴール前！デッドヒート' }
+      };
 
       // ==========================================
       // DOM要素キャッシュ
@@ -708,18 +832,38 @@
         btnPlayAnim: document.getElementById('btn-play-anim'),
         playIconSvg: document.getElementById('play-icon-svg'),
         playBtnLabel: document.getElementById('play-btn-label'),
+        btnPrevPhase: document.getElementById('btn-prev-phase'),
+        btnNextPhase: document.getElementById('btn-next-phase'),
+        animStatusLabel: document.getElementById('anim-status-label'),
+        animStepLabel: document.getElementById('anim-step-label'),
+        animProgressFill: document.getElementById('anim-progress-fill'),
+        btnToggleTrail: document.getElementById('btn-toggle-trail'),
 
         stagePhaseTitle: document.getElementById('stage-phase-title'),
         modeLineBtn: document.getElementById('mode-line'),
         modeSingleBtn: document.getElementById('mode-single'),
         btnResetScene: document.getElementById('btn-reset-scene'),
         bankStage: document.getElementById('bank-stage'),
+        bankSpeedLines: document.getElementById('bank-speed-lines'),
+        stagePhaseBanner: document.getElementById('stage-phase-banner'),
+        stagePhaseBannerTitle: document.getElementById('stage-phase-banner-title'),
+        stagePhaseBannerSub: document.getElementById('stage-phase-banner-sub'),
         stageLineLegend: document.getElementById('stage-line-legend'),
+        trailLayer: document.getElementById('trail-layer'),
         lineLinksLayer: document.getElementById('line-links-layer'),
         ridersLayer: document.getElementById('riders-layer'),
         selectedRiderBar: document.getElementById('selected-rider-bar'),
         modeHelperText: document.getElementById('mode-helper-text'),
         selectedRiderStats: document.getElementById('selected-rider-stats'),
+
+        tacticalCommentPanel: document.getElementById('tactical-comment-panel'),
+        tacticalTargetBadge: document.getElementById('tactical-target-badge'),
+        btnCopyTacticalMemo: document.getElementById('btn-copy-tactical-memo'),
+        btnToggleTactical: document.getElementById('btn-toggle-tactical'),
+        tacticalCommentBody: document.getElementById('tactical-comment-body'),
+        tacticalMainComment: document.getElementById('tactical-main-comment'),
+        tacticalTagsList: document.getElementById('tactical-tags-list'),
+        tacticalHintText: document.getElementById('tactical-hint-text'),
 
         raceTitleBadge: document.getElementById('race-title-badge'),
         btnDirectOcrNew: document.getElementById('btn-direct-ocr-new'),
@@ -1136,7 +1280,10 @@
           memo: state.memo || '',
           betType: state.betType || '3tan',
           betStrategy: state.betStrategy || 'auto',
-          infoViewMode: state.infoViewMode || 'line'
+          infoViewMode: state.infoViewMode || 'line',
+          animSpeed: [0.7, 1, 1.5].includes(Number(state.animSpeed)) ? Number(state.animSpeed) : 1,
+          showTrail: state.showTrail !== false,
+          tacticalCollapsed: Boolean(state.tacticalCollapsed)
         };
       }
 
@@ -1155,6 +1302,9 @@
         state.betType = ['3tan', '2tan', '3puku'].includes(payload.betType) ? payload.betType : '3tan';
         state.betStrategy = ['auto', 'escape', 'orikaeshi', 'sashi', 'mix'].includes(payload.betStrategy) ? payload.betStrategy : 'auto';
         state.infoViewMode = payload.infoViewMode === 'number' ? 'number' : 'line';
+        if ([0.7, 1, 1.5].includes(Number(payload.animSpeed))) state.animSpeed = Number(payload.animSpeed);
+        if (typeof payload.showTrail === 'boolean') state.showTrail = payload.showTrail;
+        if (typeof payload.tacticalCollapsed === 'boolean') state.tacticalCollapsed = payload.tacticalCollapsed;
 
         const fallbackForm = createInitialFormation(state.lines, state.riderCount);
         state.scenes = {};
@@ -1638,6 +1788,130 @@
         }
       }
 
+      // 60fpsアニメーション用の高速座標更新（DOM再生成せずラインSVGと完全同期）
+      function updateStageVisualsFast(ridersMap) {
+        if (!el.ridersLayer) return;
+        renderLineLinks(ridersMap);
+        el.ridersLayer.querySelectorAll('.rider-token').forEach(node => {
+          const num = Number(node.dataset.num);
+          const r = ridersMap[num];
+          if (!r) return;
+          node.style.left = `${(r.x * 100).toFixed(3)}%`;
+          node.style.top = `${(r.y * 100).toFixed(3)}%`;
+        });
+      }
+
+      // 動きの軌跡・矢印SVGレイヤー（静止時は直前シーンからの変化、再生時は移動軌跡を描画）
+      function renderTrailLayer(fromRidersMap, toRidersMap, isPlayingTrail = false) {
+        const svg = el.trailLayer;
+        if (!svg) return;
+        const { w, h } = getStageSize();
+        svg.setAttribute('width', String(w));
+        svg.setAttribute('height', String(h));
+        svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+        while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+        if (!state.showTrail || !fromRidersMap || !toRidersMap) return;
+
+        for (let num = 1; num <= state.riderCount; num++) {
+          const a = fromRidersMap[num];
+          const b = toRidersMap[num];
+          if (!a || !b) continue;
+
+          const x1 = a.x * w;
+          const y1 = a.y * h;
+          const x2 = b.x * w;
+          const y2 = b.y * h;
+          const dx = x2 - x1;
+          const dy = y2 - y1;
+          const dist = Math.hypot(dx, dy);
+
+          // ほとんど動いていない選手は描画しない（ごちゃつき防止）
+          if (dist < (isPlayingTrail ? 14 : 22)) continue;
+
+          const lineInfo = findRiderLineInfo(num);
+          const color = lineInfo.lineIndex !== -1 && lineInfo.line.length > 1
+            ? LINE_STROKE_COLORS[lineInfo.lineIndex % LINE_STROKE_COLORS.length]
+            : '#f8fafc';
+          const isAdvancing = dx < -18;
+          const isBigMove = dist > 56;
+
+          // 軌跡カーブ（大きく前方へ進出する場合はわずかに外を通る弧）
+          const bend = isAdvancing ? -Math.min(18, Math.abs(dx) * 0.14) : 0;
+          const cx = (x1 + x2) * 0.5;
+          const cy = (y1 + y2) * 0.5 + bend;
+
+          // 矢印本体
+          const path = document.createElementNS(SVG_NS, 'path');
+          path.setAttribute('d', `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`);
+          path.setAttribute('fill', 'none');
+          path.setAttribute('stroke', color);
+          path.setAttribute('stroke-opacity', isPlayingTrail ? (isBigMove ? '0.68' : '0.45') : (isAdvancing ? '0.50' : '0.28'));
+          path.setAttribute('stroke-width', isPlayingTrail ? (isBigMove ? '3.5' : '2.2') : (isAdvancing ? '2.4' : '1.6'));
+          path.setAttribute('stroke-linecap', 'round');
+          if (!isPlayingTrail) {
+            path.setAttribute('stroke-dasharray', '5 4');
+          }
+          svg.appendChild(path);
+
+          // 出発点の小さなドット（どこから動いたか視認しやすくする）
+          const startDot = document.createElementNS(SVG_NS, 'circle');
+          startDot.setAttribute('cx', x1.toFixed(1));
+          startDot.setAttribute('cy', y1.toFixed(1));
+          startDot.setAttribute('r', isPlayingTrail ? '3.5' : '3');
+          startDot.setAttribute('fill', color);
+          startDot.setAttribute('fill-opacity', isPlayingTrail ? '0.6' : '0.4');
+          svg.appendChild(startDot);
+
+          // 静止時・大幅進出時は途中に方向矢じりを描く（トークン裏に隠れにくい位置）
+          if (dist >= 34) {
+            const t = isPlayingTrail ? 0.68 : 0.58;
+            const inv = 1 - t;
+            const px = inv * inv * x1 + 2 * inv * t * cx + t * t * x2;
+            const py = inv * inv * y1 + 2 * inv * t * cy + t * t * y2;
+            const tx = 2 * inv * (cx - x1) + 2 * t * (x2 - cx);
+            const ty = 2 * inv * (cy - y1) + 2 * t * (y2 - cy);
+            const angle = Math.atan2(ty, tx);
+            const headLen = isBigMove ? 8 : 6.5;
+
+            const p1x = px - headLen * Math.cos(angle - Math.PI / 6);
+            const p1y = py - headLen * Math.sin(angle - Math.PI / 6);
+            const p2x = px - headLen * Math.cos(angle + Math.PI / 6);
+            const p2y = py - headLen * Math.sin(angle + Math.PI / 6);
+
+            const arrow = document.createElementNS(SVG_NS, 'polygon');
+            arrow.setAttribute('points', `${px.toFixed(1)},${py.toFixed(1)} ${p1x.toFixed(1)},${p1y.toFixed(1)} ${p2x.toFixed(1)},${p2y.toFixed(1)}`);
+            arrow.setAttribute('fill', color);
+            arrow.setAttribute('fill-opacity', isPlayingTrail ? '0.88' : (isAdvancing ? '0.72' : '0.45'));
+            svg.appendChild(arrow);
+          }
+        }
+      }
+
+      function getPreviousSceneRiders(phaseIdx) {
+        if (phaseIdx <= 0) return null;
+        for (let i = phaseIdx - 1; i >= 0; i--) {
+          const p = PHASES[i];
+          if (state.scenes[p.id] && state.scenes[p.id].riders) {
+            return state.scenes[p.id].riders;
+          }
+        }
+        return null;
+      }
+
+      // フェーズ切替テロップを一瞬表示
+      function showStagePhaseBanner(title, sub = '', durationMs = 950) {
+        if (!el.stagePhaseBanner) return;
+        el.stagePhaseBannerTitle.textContent = title;
+        el.stagePhaseBannerSub.textContent = sub;
+        el.stagePhaseBannerSub.classList.toggle('hidden', !sub);
+        el.stagePhaseBanner.classList.add('is-show');
+        if (animBannerTimer) clearTimeout(animBannerTimer);
+        animBannerTimer = setTimeout(() => {
+          el.stagePhaseBanner.classList.remove('is-show');
+        }, durationMs);
+      }
+
       // ==========================================
       // タッチ・マウスドラッグ操作（ライン連動 ＆ 個別移動）
       // ==========================================
@@ -1685,6 +1959,7 @@
 
         renderStageRiders(scene.riders);
         renderSelectedRiderBar(scene.riders);
+        renderTacticalCommentPanel(scene.riders);
         renderRiderInfoPanel();
         renderLiveOrder(scene.riders);
       }
@@ -1717,8 +1992,16 @@
         scene.edited = true;
 
         renderStageRiders(scene.riders);
+        renderTrailLayer(getPreviousSceneRiders(state.currentPhaseIndex), scene.riders, false);
         renderLiveOrder(scene.riders);
         renderBettingSection();
+
+        // ドラッグ中は負荷軽減のため100ms間隔でリアルタイム展開コメントを更新
+        const now = performance.now();
+        if (now - lastTacticalUpdateTs >= 100) {
+          lastTacticalUpdateTs = now;
+          renderTacticalCommentPanel(scene.riders);
+        }
       }
 
       function onDocumentPointerUp(e) {
@@ -1730,7 +2013,9 @@
         const scene = state.scenes[phaseId];
         if (scene) {
           renderStageRiders(scene.riders);
+          renderTrailLayer(getPreviousSceneRiders(state.currentPhaseIndex), scene.riders, false);
           renderPhaseTabs();
+          renderTacticalCommentPanel(scene.riders);
           if (wasMoved) {
             saveStateToStorage();
             renderBettingSection();
@@ -1867,6 +2152,39 @@
           : '<span class="text-amber-300 font-bold">個別移動ON:</span> 1人ずつ自在に配置（先行失速・千切れ・イン突き・ブロック再現）';
       }
 
+      function updateAnimControlsUi(customLabel = null, customProgressPct = null) {
+        const idx = state.currentPhaseIndex;
+        const total = PHASES.length;
+        if (el.btnPrevPhase) el.btnPrevPhase.disabled = isAnimating || idx <= 0;
+        if (el.btnNextPhase) el.btnNextPhase.disabled = isAnimating || idx >= total - 1;
+        if (el.animStepLabel) el.animStepLabel.textContent = `${idx + 1}/${total}`;
+        if (el.animProgressFill) {
+          const pct = customProgressPct !== null ? customProgressPct : ((idx + 1) / total) * 100;
+          el.animProgressFill.style.width = `${clamp(pct, 6, 100).toFixed(1)}%`;
+        }
+        if (el.animStatusLabel) {
+          el.animStatusLabel.textContent = customLabel || `${PHASES[idx].short}を表示中`;
+        }
+
+        document.querySelectorAll('.anim-speed-btn').forEach(btn => {
+          const sp = Number(btn.dataset.animSpeed);
+          const active = Math.abs(sp - Number(state.animSpeed || 1)) < 0.05;
+          btn.className = `anim-speed-btn px-1.5 py-0.5 rounded text-[10px] font-black transition ${
+            active ? 'bg-cyan-500 text-slate-950' : 'text-slate-400 hover:text-white'
+          }`;
+        });
+
+        if (el.btnToggleTrail) {
+          const on = state.showTrail !== false;
+          el.btnToggleTrail.textContent = on ? '軌跡ON' : '軌跡OFF';
+          el.btnToggleTrail.className = `px-2 py-1 rounded-lg text-[10px] font-black border transition ${
+            on
+              ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40'
+              : 'bg-slate-950 text-slate-500 border-slate-800 hover:text-slate-300'
+          }`;
+        }
+      }
+
       function renderAll() {
         const phase = PHASES[state.currentPhaseIndex] || PHASES[0];
         const scene = state.scenes[phase.id];
@@ -1882,12 +2200,477 @@
         }
 
         updateModeButtons();
+        updateAnimControlsUi();
         renderPhaseTabs();
         renderStageRiders(scene.riders);
+        renderTrailLayer(getPreviousSceneRiders(state.currentPhaseIndex), scene.riders, false);
         renderSelectedRiderBar(scene.riders);
+        renderTacticalCommentPanel(scene.riders);
         renderRiderInfoPanel();
         renderBettingSection();
         renderLiveOrder(scene.riders);
+      }
+
+      // ==========================================
+      // リアルタイム展開予測コメントエンジン（選手データ×位置関係×力関係）
+      // ==========================================
+      function getRiderNumericMetrics(num) {
+        const m = getNormalizedRiderMeta(state.riderMeta, num);
+        const parseNum = (v) => {
+          const n = parseFloat(v);
+          return Number.isNaN(n) ? null : n;
+        };
+        const parseIntZero = (v) => {
+          const n = parseInt(v, 10);
+          return Number.isNaN(n) ? 0 : n;
+        };
+        const score = parseNum(m.score);
+        const s = parseIntZero(m.s);
+        const h = parseIntZero(m.h);
+        const b = parseIntZero(m.b);
+        const nige = parseIntZero(m.nige);
+        const makuri = parseIntZero(m.makuri);
+        const sashi = parseIntZero(m.sashi);
+        const mark = parseIntZero(m.mark);
+        const winRate = parseNum(m.winRate);
+
+        return {
+          num,
+          name: m.name || `${num}番`,
+          label: m.name ? `${num}番(${m.name.slice(0, 3)})` : `${num}番`,
+          style: m.style || '',
+          score,
+          s, h, b,
+          nige, makuri, sashi, mark,
+          winRate,
+          aiMark: m.aiMark || '',
+          hasScore: score !== null,
+          hasShb: m.s !== '' || m.h !== '' || m.b !== '',
+          hasKimarite: m.nige !== '' || m.makuri !== '' || m.sashi !== '' || m.mark !== '',
+          attackPower: nige + makuri,
+          chasePower: sashi + mark
+        };
+      }
+
+      function getLineNumericMetrics(lineIdx) {
+        const line = state.lines[lineIdx] || [];
+        const riders = line.map(n => getRiderNumericMetrics(n));
+        const scored = riders.filter(r => r.score !== null);
+        const avgScore = scored.length > 0
+          ? scored.reduce((acc, r) => acc + r.score, 0) / scored.length
+          : null;
+        return {
+          lineIdx,
+          line,
+          name: line.join('-'),
+          color: line.length > 1 ? LINE_STROKE_COLORS[lineIdx % LINE_STROKE_COLORS.length] : '#cbd5e1',
+          length: line.length,
+          riders,
+          head: riders[0] || null,
+          second: riders[1] || null,
+          avgScore,
+          totalB: riders.reduce((acc, r) => acc + r.b, 0),
+          totalNige: riders.reduce((acc, r) => acc + r.nige, 0),
+          totalMakuri: riders.reduce((acc, r) => acc + r.makuri, 0)
+        };
+      }
+
+      function getPosLabelByRank(rank, total) {
+        if (rank === 0) return '先頭';
+        if (rank === 1) return '2番手';
+        if (rank <= Math.ceil(total * 0.35)) return `前団(${rank + 1}番手)`;
+        if (rank <= Math.ceil(total * 0.68)) return `中団(${rank + 1}番手)`;
+        return `後方(${rank + 1}番手)`;
+      }
+
+      function analyzeTacticalSituation(phaseId, ridersMap, focusNum) {
+        const sorted = getSortedRiders(ridersMap);
+        const rankMap = {};
+        sorted.forEach((r, idx) => { rankMap[r.num] = idx; });
+
+        const lineStats = state.lines
+          .map((_, idx) => getLineNumericMetrics(idx))
+          .filter(ls => ls.length > 0 && ls.head && ridersMap[ls.head.num]);
+
+        const anyRichData = hasAnyRiderRichData(state.riderMeta, state.riderCount);
+        const anyScore = lineStats.some(ls => ls.avgScore !== null);
+        const focusInfo = findRiderLineInfo(focusNum);
+        const focusPos = ridersMap[focusNum];
+        const focusMetrics = getRiderNumericMetrics(focusNum);
+
+        // 候補イベントを優先度順に収集
+        const insights = [];
+        const addInsight = (priority, badge, badgeCls, title, text, actorNum, evidence = []) => {
+          const involvesFocus = actorNum === focusNum
+            || (focusInfo.lineIndex !== -1 && findRiderLineInfo(actorNum).lineIndex === focusInfo.lineIndex && focusInfo.line.length > 1);
+          insights.push({
+            priority: priority + (involvesFocus ? 18 : 0),
+            badge,
+            badgeCls,
+            title,
+            text,
+            actorNum,
+            evidence: evidence.filter(Boolean)
+          });
+        };
+
+        // 各ライン先頭の現在のX/Y位置を整理
+        const lineHeadsByPos = lineStats
+          .map(ls => ({
+            ...ls,
+            headPos: ridersMap[ls.head.num],
+            headRank: rankMap[ls.head.num] ?? 99
+          }))
+          .sort((a, b) => a.headPos.x - b.headPos.x);
+
+        // 1. 突っ張り先行 vs 引いて捲り待ち（主に初手〜最終HS）
+        if (['akaban', 'dasho', 'final_hs'].includes(phaseId) && lineHeadsByPos.length >= 2) {
+          const front = lineHeadsByPos[0];
+          const challenger = lineHeadsByPos.find(ls => ls.lineIdx !== front.lineIdx && (ls.headPos.x - front.headPos.x) <= 0.28);
+
+          if (challenger) {
+            const dx = challenger.headPos.x - front.headPos.x;
+            const isOutside = challenger.headPos.y <= front.headPos.y + 0.04;
+            const isParallel = Math.abs(dx) <= 0.14;
+            const f = front.head;
+            const c = challenger.head;
+
+            let tsuppariScore = 0;
+            const ev = [];
+
+            if (f.style === '逃') { tsuppariScore += 3; ev.push(`${f.num}番:逃`); }
+            else if (f.style === '両') { tsuppariScore += 1; ev.push(`${f.num}番:両`); }
+            if (f.b >= 10) { tsuppariScore += 3; ev.push(`B:${f.b}`); }
+            else if (f.b >= 4) { tsuppariScore += 2; ev.push(`B:${f.b}`); }
+            if (f.nige >= 2) { tsuppariScore += 2; ev.push(`逃決:${f.nige}`); }
+            if (front.length >= 3) { tsuppariScore += 2; ev.push(`${front.length}車ライン`); }
+            else if (front.length > challenger.length) { tsuppariScore += 1; ev.push(`人数優位`); }
+            if (f.score !== null && c.score !== null) {
+              const diff = f.score - c.score;
+              ev.push(`得点差${diff >= 0 ? '+' : ''}${diff.toFixed(1)}`);
+              if (diff >= -1.5) tsuppariScore += 1;
+            }
+            if (f.makuri >= 4 && f.nige <= 1 && f.b <= 3) tsuppariScore -= 2;
+            if (front.length === 1) tsuppariScore -= 2;
+            if (isParallel) tsuppariScore += 1;
+            if (front.headPos.status === 'lead') { tsuppariScore += 2; ev.push('先行指定'); }
+
+            const canChallengeLead = c.style === '逃' || c.b >= 4 || c.nige >= 2 || c.makuri >= 3 || challenger.length >= 2;
+
+            if (isOutside && dx <= 0.25 && tsuppariScore >= 4) {
+              addInsight(
+                88, '突っ張り警戒', 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+                `${f.label}がこの状況だと突っ張り先行の公算大`,
+                `${c.label}（ライン${challenger.name}）の押さえに対し、内有利＋先行意欲やラインの長さで主導権を譲らず踏み切る展開が濃厚。${front.length >= 2 ? `番手${front.second.label}のサポートもカギ。` : ''}`,
+                f.num, ev
+              );
+            } else if (isOutside && isParallel && canChallengeLead && f.style === '逃' && c.style === '逃') {
+              addInsight(
+                92, '先行争い危険', 'bg-orange-500/20 text-orange-300 border-orange-500/40',
+                `${f.label}と${c.label}がモガキ合い警戒`,
+                `ともに先行型同士が近い間合いで併走気味。脚を削り合うと、後方・中段で脚を溜めている別線や単騎の捲りに絶好の展開になります。`,
+                f.num, [`${f.num}B:${f.b}`, `${c.num}B:${c.b}`, '併走接近']
+              );
+            } else if (dx <= 0.22 && (f.makuri >= 2 || f.style === '両' || front.length <= 2) && canChallengeLead) {
+              addInsight(
+                74, '引いて捲り策', 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40',
+                `${f.label}は無理せず下げてカマシ・捲りの組み立て`,
+                `${c.label}が仕掛けてきた場合、突っ張って脚を使うより一度中段〜後方に引いて、最終ホーム〜バックでの反撃を狙いやすい力関係と位置取りです。`,
+                f.num, [f.style ? `${f.num}番:${f.style}` : '', f.makuri ? `捲決:${f.makuri}` : '', `${c.num}番上昇`]
+              );
+            }
+          }
+        }
+
+        // 2. 捲り・カマシ発進タイミング判定（打鐘〜最終BS）
+        if (['dasho', 'final_hs', 'final_bs'].includes(phaseId)) {
+          const frontLeader = lineHeadsByPos[0];
+          lineHeadsByPos.slice(1).forEach(ls => {
+            const h = ls.head;
+            const hp = ls.headPos;
+            const isOutsideLane = hp.y <= 0.49;
+            const isMidToBack = hp.x >= 0.28;
+            const isAttackType = h.style === '逃' || h.style === '両' || h.makuri >= 2 || h.nige >= 2 || hp.status === 'makuri';
+            const scoreEdge = (frontLeader && h.score !== null && frontLeader.head.score !== null)
+              ? h.score - frontLeader.head.score
+              : null;
+
+            if (isMidToBack && (isOutsideLane || hp.status === 'makuri') && (isAttackType || ls.length >= 2)) {
+              const ev = [];
+              if (h.style) ev.push(`${h.num}番:${h.style}`);
+              if (h.makuri > 0) ev.push(`捲決:${h.makuri}`);
+              if (h.winRate !== null) ev.push(`勝率${h.winRate}%`);
+              if (scoreEdge !== null) ev.push(`先頭比${scoreEdge >= 0 ? '+' : ''}${scoreEdge.toFixed(1)}`);
+              if (isOutsideLane) ev.push('外コース進入');
+
+              const timingText = phaseId === 'dasho'
+                ? '打鐘からのカマシ上昇タイミング！前が流しているうちに一気に叩き切る動きが見込まれます。'
+                : (phaseId === 'final_hs'
+                  ? '最終HSで外へ持ち出した形。ここからホームカマシ〜早め捲りを仕掛ける絶好のタイミングです。'
+                  : '最終バックで外から捲り発進！前団との距離と先頭ライン番手のブロック有無が勝敗の分かれ目です。');
+
+              const prio = 78 + (hp.status === 'makuri' ? 12 : 0) + (h.makuri >= 3 ? 6 : 0) + (scoreEdge !== null && scoreEdge >= 1.5 ? 5 : 0);
+              addInsight(
+                prio, '捲り発進時機', 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+                `${h.label}がこのタイミングから捲り上がりそう`,
+                `${timingText}${ls.second ? ` 後ろの${ls.second.label}が離れず追走できるかも重要。` : ' 単騎でも一発届く脚勢か注目。'}`,
+                h.num, ev
+              );
+            } else if (phaseId === 'final_bs' && hp.x >= 0.34 && hp.x <= 0.68 && (h.makuri >= 2 || (scoreEdge !== null && scoreEdge >= 2))) {
+              addInsight(
+                64, '仕掛け待ち', 'bg-sky-500/20 text-sky-300 border-sky-500/40',
+                `${h.label}は外へ持ち出す間合いを計っている位置`,
+                `中団から後方で車間を詰めながら踏み出すタイミングを伺う配置。もう半車身外に振ればバック捲り始動のサインです。`,
+                h.num, [h.makuri ? `捲決:${h.makuri}` : '', scoreEdge !== null ? `得点差+${scoreEdge.toFixed(1)}` : '']
+              );
+            }
+          });
+        }
+
+        // 3. 番手ブロック・番手捲り・千切れ警戒
+        lineStats.forEach(ls => {
+          if (ls.length < 2) return;
+          const head = ls.head;
+          const second = ls.second;
+          const hp = ridersMap[head.num];
+          const sp = ridersMap[second.num];
+          if (!hp || !sp) return;
+
+          const gapPx = Math.hypot((sp.x - hp.x) * getStageSize().w, (sp.y - hp.y) * getStageSize().h);
+          const dxFromHead = sp.x - hp.x;
+
+          // 千切れ警戒
+          if (gapPx > 72 || dxFromHead > 0.145) {
+            const scoreGap = (head.score !== null && second.score !== null) ? (head.score - second.score) : null;
+            addInsight(
+              phaseId === 'start' ? 40 : 76,
+              '千切れ警戒', 'bg-purple-500/20 text-purple-300 border-purple-500/40',
+              `${ls.name}ライン：番手${second.label}が離れ気味`,
+              `先頭${head.label}との車間が開いており、加速時に千切れたり別線に番手へ飛び付かれるリスクがあります。スジ違い決着も要ケア。`,
+              second.num,
+              [scoreGap !== null ? `得点差${scoreGap >= 0 ? '-' : '+'}${Math.abs(scoreGap).toFixed(1)}` : '', '車間開き']
+            );
+          } else if (['final_hs', 'final_bs'].includes(phaseId)) {
+            // 番手捲り・ブロック判定（別線捲りが外から接近）
+            const attacker = sorted.find(r => {
+              if (findRiderLineInfo(r.num).lineIndex === ls.lineIdx) return false;
+              const dx = r.x - sp.x;
+              return dx > -0.10 && dx < 0.24 && r.y < sp.y + 0.03;
+            });
+
+            if (attacker) {
+              const am = getRiderNumericMetrics(attacker.num);
+              if (second.makuri >= 2 || (second.style === '両' && (hp.status === 'fade' || (second.score !== null && head.score !== null && second.score >= head.score + 1.5)))) {
+                addInsight(
+                  85, '番手捲り警戒', 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+                  `${second.label}の番手捲り発進に注意！`,
+                  `外から${am.label}が迫る中、先頭${head.label}が苦しくなるタイミングで番手${second.label}が自ら踏み上げる展開も十分あり得ます。`,
+                  second.num, [second.makuri ? `捲決:${second.makuri}` : '', second.style ? `脚質:${second.style}` : '']
+                );
+              } else {
+                addInsight(
+                  80, '番手の仕事', 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+                  `${second.label}が${am.label}の捲りに牽制・ブロックの場面`,
+                  `${head.label}を残すため外へ振って止める動きが想定されます。止め切った直後の外抜け出しや、牽制で空いた内コース突きに注意。`,
+                  second.num, [second.mark ? `マ:${second.mark}` : '', second.sashi ? `差:${second.sashi}` : '', `${am.num}番接近`]
+                );
+              }
+            }
+          }
+
+          // ゴール前差し切り判定
+          if (phaseId === 'goal' && rankMap[head.num] <= 2 && Math.abs(dxFromHead) <= 0.11) {
+            const sashiStrong = second.sashi >= 2 || second.style === '追' || (second.score !== null && head.score !== null && second.score >= head.score);
+            if (sashiStrong) {
+              addInsight(
+                86, '番手差し濃厚', 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40',
+                `ゴール前、${second.label}が${head.label}を差し切る気配`,
+                `直線までしっかり追走できており、追い込み・差し決まり手や地力差からゴール寸前で交わす展開（${head.num}=${second.num}の折り返し）が有力です。`,
+                second.num, [second.sashi ? `差決:${second.sashi}` : '', second.style ? `${second.num}番:${second.style}` : '']
+              );
+            } else {
+              addInsight(
+                82, '押し切り優勢', 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+                `${head.label}の逃げ・捲り押し切り優勢`,
+                `先頭の地力・粘りが勝りやすく、番手${second.label}は2着流れ込み本線（折り返しは押さえ程度）。`,
+                head.num, [head.nige ? `逃決:${head.nige}` : '', head.winRate !== null ? `勝率${head.winRate}%` : '']
+              );
+            }
+          }
+        });
+
+        // 4. イン突き・中割り警戒
+        if (['dasho', 'final_hs', 'final_bs', 'goal'].includes(phaseId)) {
+          const innerSneaker = sorted.find((r, idx) => {
+            if (idx === 0 || r.y < 0.72) return false;
+            const m = getRiderNumericMetrics(r.num);
+            const li = findRiderLineInfo(r.num);
+            // 前方に少し隙間があり、最内を走っている差し・追込み・単騎
+            const frontOut = sorted.slice(0, idx).some(fr => fr.y < 0.56);
+            return frontOut && (m.style === '追' || m.sashi >= 2 || li.line.length === 1);
+          });
+          if (innerSneaker) {
+            const im = getRiderNumericMetrics(innerSneaker.num);
+            addInsight(
+              62, 'イン突き注意', 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40',
+              `${im.label}が最内コースを突いて強襲する目`,
+              `前のラインが外で踏み合ったり牽制で内に隙ができると、最内に潜り込んだ${im.label}がコースを割って2〜3着（または頭）に食い込む警戒配置です。`,
+              im.num, [im.style ? `脚質:${im.style}` : '', im.sashi ? `差:${im.sashi}` : '', '最内コース']
+            );
+          }
+        }
+
+        // 5. 単騎の一発警戒（好位確保）
+        lineStats.filter(ls => ls.length === 1).forEach(ls => {
+          const m = ls.head;
+          const rk = rankMap[m.num] ?? 99;
+          if (rk >= 2 && rk <= 5 && (m.makuri >= 2 || m.sashi >= 2 || (m.score !== null && m.score >= 100))) {
+            addInsight(
+              58, '単騎一発', 'bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/40',
+              `単騎${m.label}が好位（${rk + 1}番手）で一発警戒`,
+              `ラインの決め打ちにとらわれず先行勢の後ろや中段に付けられる形。前がモガキ合えば捲り・直線伸びで高配当の立役者になり得ます。`,
+              m.num, [m.score ? `得点:${m.score}` : '', m.makuri ? `捲:${m.makuri}` : '', m.sashi ? `差:${m.sashi}` : '']
+            );
+          }
+        });
+
+        // 6. 初手（start）の展開予告コメント
+        if (phaseId === 'start' && lineHeadsByPos.length >= 2) {
+          const front = lineHeadsByPos[0];
+          const backLine = lineHeadsByPos[lineHeadsByPos.length - 1];
+          const mostB = [...lineStats].sort((a, b) => (b.head.b + b.head.nige * 2) - (a.head.b + a.head.nige * 2))[0];
+          const activeHint = (mostB && mostB.lineIdx !== front.lineIdx && (mostB.head.b >= 3 || mostB.head.style === '逃'))
+            ? `${mostB.head.label}が赤板で押さえに動く流れ`
+            : `後方${backLine.head.label}が赤板から上昇する流れ`;
+          const frontReaction = (front.head.style === '逃' && (front.head.b >= 4 || front.length >= 3))
+            ? `前受け${front.head.label}は突っ張り先行も視野に入ります。`
+            : `前受け${front.head.label}が突っ張るか中段へ引くかが最初の分岐点です。`;
+
+          addInsight(
+            72, '初手構図', 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40',
+            `前受け${front.head.label}（${front.name}）に対し、${activeHint}`,
+            `この初手隊列では${frontReaction} ②赤板・③打鐘タブに切り替えて選手を動かすと攻防コメントが切り替わります。`,
+            front.head.num, [front.head.s ? `${front.head.num}S:${front.head.s}` : '', mostB?.head.b ? `${mostB.head.num}B:${mostB.head.b}` : '']
+          );
+        }
+
+        // 7. 力関係サマリー（競走得点がある場合）
+        if (anyScore) {
+          const rankedByScore = [...lineStats].filter(l => l.avgScore !== null).sort((a, b) => b.avgScore - a.avgScore);
+          if (rankedByScore.length >= 2) {
+            const topL = rankedByScore[0];
+            const secL = rankedByScore[1];
+            const diff = topL.avgScore - secL.avgScore;
+            if (diff >= 1.5) {
+              addInsight(
+                52, '力関係', 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+                `平均得点トップは ${topL.name} ライン（${topL.avgScore.toFixed(1)}）`,
+                `次位 ${secL.name}（${secL.avgScore.toFixed(1)}）に対して +${diff.toFixed(1)}点 リード。${diff >= 3.0 ? '正攻法で仕掛ければ押し切り信頼度が高めです。' : 'ただし展開ひとつで逆転可能な差です。'}`,
+                topL.head.num, [`平均${topL.avgScore.toFixed(1)}`, `差+${diff.toFixed(1)}`]
+              );
+            }
+          }
+        }
+
+        // 8. 注目選手個別コメントのフォールバック（必ず1件は具体的な解説を出す）
+        if (focusPos && insights.length === 0) {
+          const fk = rankMap[focusNum] ?? 0;
+          const posLabel = getPosLabelByRank(fk, sorted.length);
+          const laneLabel = focusPos.y <= 0.38 ? '外コース' : (focusPos.y >= 0.68 ? '内コース' : '中段レーン');
+          const roleMsg = focusInfo.line.length > 1
+            ? (focusInfo.indexInLine === 0 ? `ライン${focusInfo.line.join('-')}の先頭` : `ライン${focusInfo.line.join('-')}の${focusInfo.indexInLine + 1}番手`)
+            : '単騎';
+          addInsight(
+            30, '配置分析', 'bg-slate-800 text-slate-200 border-slate-700',
+            `${focusMetrics.label}は${posLabel}・${laneLabel}（${roleMsg}）`,
+            `赤板〜最終BSで別線ラインを近づけたり外レーンへ持ち出すと、突っ張り・捲りタイミング・ブロックなどの具体的な展開コメントが自動表示されます。`,
+            focusNum, [focusMetrics.style ? `脚質:${focusMetrics.style}` : '', focusMetrics.score ? `得点:${focusMetrics.score}` : '']
+          );
+        }
+
+        insights.sort((a, b) => b.priority - a.priority);
+        const main = insights[0] || null;
+        const subItems = insights.slice(1, 5);
+
+        return {
+          focusLabel: focusPos ? `${focusMetrics.label}` : '全体展開',
+          main,
+          subItems,
+          anyRichData
+        };
+      }
+
+      function renderTacticalCommentPanel(ridersMap) {
+        if (!el.tacticalCommentPanel || !el.tacticalMainComment) return;
+        const phase = PHASES[state.currentPhaseIndex] || PHASES[0];
+        const res = analyzeTacticalSituation(phase.id, ridersMap || {}, state.selectedRider);
+
+        if (el.tacticalTargetBadge) {
+          el.tacticalTargetBadge.textContent = `注目: ${res.focusLabel}`;
+        }
+        if (el.btnToggleTactical) {
+          el.btnToggleTactical.textContent = state.tacticalCollapsed ? '開く' : '閉じる';
+        }
+        if (el.tacticalCommentBody) {
+          el.tacticalCommentBody.classList.toggle('hidden', Boolean(state.tacticalCollapsed));
+        }
+
+        if (!res.main) {
+          el.tacticalMainComment.textContent = '選手を移動させると展開予測が表示されます。';
+          el.tacticalTagsList.innerHTML = '';
+          lastTacticalSummaryText = '';
+          return;
+        }
+
+        const m = res.main;
+        const evHtml = m.evidence.map(e =>
+          `<span class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700/80 text-[10px] font-mono text-slate-300">${escapeHtml(e)}</span>`
+        ).join('');
+
+        el.tacticalMainComment.innerHTML = `
+          <div class="flex flex-wrap items-center gap-1.5 mb-1">
+            <span class="px-1.5 py-0.5 rounded border text-[10px] font-black ${m.badgeCls}">${escapeHtml(m.badge)}</span>
+            <strong class="text-white font-black">${escapeHtml(m.title)}</strong>
+          </div>
+          <p class="text-[11px] sm:text-xs text-slate-300 leading-relaxed">${escapeHtml(m.text)}</p>
+          ${evHtml ? `<div class="flex flex-wrap gap-1 mt-1.5">${evHtml}</div>` : ''}
+        `;
+
+        el.tacticalTagsList.innerHTML = '';
+        res.subItems.forEach(item => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'text-left px-2 py-1 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 hover:border-cyan-500/40 transition flex items-center gap-1.5 max-w-full';
+          btn.innerHTML = `
+            <span class="px-1 py-0.5 rounded border text-[9px] font-black shrink-0 ${item.badgeCls}">${escapeHtml(item.badge)}</span>
+            <span class="text-[10px] font-bold text-slate-200 truncate">${escapeHtml(item.title)}</span>
+          `;
+          btn.title = item.text;
+          btn.addEventListener('click', () => {
+            if (isAnimating) return;
+            state.selectedRider = item.actorNum;
+            const currentScene = state.scenes[PHASES[state.currentPhaseIndex].id];
+            if (currentScene) {
+              renderStageRiders(currentScene.riders);
+              renderSelectedRiderBar(currentScene.riders);
+              renderTacticalCommentPanel(currentScene.riders);
+              renderLiveOrder(currentScene.riders);
+              renderRiderInfoPanel();
+            }
+          });
+          el.tacticalTagsList.appendChild(btn);
+        });
+
+        if (el.tacticalHintText) {
+          if (!res.anyRichData) {
+            el.tacticalHintText.textContent = '※今は並び・位置取りから予測しています。出走表スクショを取り込むと脚質・B回数・決まり手・得点差を加味したより精密な解説になります。';
+            el.tacticalHintText.classList.remove('hidden');
+          } else {
+            el.tacticalHintText.classList.add('hidden');
+          }
+        }
+
+        lastTacticalSummaryText = `【${phase.short} ${m.badge}】${m.title}\n${m.text}`;
       }
 
       // ==========================================
@@ -2063,6 +2846,7 @@
             if (currentScene) {
               renderStageRiders(currentScene.riders);
               renderSelectedRiderBar(currentScene.riders);
+              renderTacticalCommentPanel(currentScene.riders);
               renderLiveOrder(currentScene.riders);
               renderRiderInfoPanel();
             }
@@ -2165,6 +2949,7 @@
             if (currentScene) {
               renderStageRiders(currentScene.riders);
               renderSelectedRiderBar(currentScene.riders);
+              renderTacticalCommentPanel(currentScene.riders);
               renderRiderInfoPanel();
               renderLiveOrder(currentScene.riders);
             }
@@ -2176,220 +2961,164 @@
       // ==========================================
       // ゴール展開位置からの自動買い目生成ロジック
       // ==========================================
+      function count3TanFormation(firstArr, secondArr, thirdArr) {
+        const set = new Set();
+        firstArr.forEach(a => {
+          secondArr.forEach(b => {
+            if (b === a) return;
+            thirdArr.forEach(c => {
+              if (c === a || c === b) return;
+              set.add(`${a}-${b}-${c}`);
+            });
+          });
+        });
+        return set.size;
+      }
+
+      function count2TanFormation(firstArr, secondArr) {
+        const set = new Set();
+        firstArr.forEach(a => {
+          secondArr.forEach(b => {
+            if (b === a) return;
+            set.add(`${a}-${b}`);
+          });
+        });
+        return set.size;
+      }
+
+      function count3PukuFormation(firstArr, secondArr, thirdArr) {
+        const set = new Set();
+        firstArr.forEach(a => {
+          secondArr.forEach(b => {
+            if (b === a) return;
+            thirdArr.forEach(c => {
+              if (c === a || c === b) return;
+              set.add([a, b, c].sort((x, y) => x - y).join('='));
+            });
+          });
+        });
+        return set.size;
+      }
+
       function uniqueNums(arr) {
-        return Array.from(new Set(arr.filter(Boolean)));
-      }
-
-      function count3TanFormation(aList, bList, cList) {
-        const set = new Set();
-        aList.forEach(a => bList.forEach(b => cList.forEach(c => {
-          if (a !== b && b !== c && a !== c) set.add(`${a}-${b}-${c}`);
-        })));
-        return set.size;
-      }
-
-      function count2TanFormation(aList, bList) {
-        const set = new Set();
-        aList.forEach(a => bList.forEach(b => {
-          if (a !== b) set.add(`${a}-${b}`);
-        }));
-        return set.size;
-      }
-
-      function count3PukuCombo(aList, bList, cList) {
-        const set = new Set();
-        aList.forEach(a => bList.forEach(b => cList.forEach(c => {
-          if (a !== b && b !== c && a !== c) {
-            set.add([a, b, c].sort((x, y) => x - y).join('='));
-          }
-        })));
-        return set.size;
-      }
-
-      function formatFormationText(betType, aList, bList, cList) {
-        const aStr = aList.join('');
-        const bStr = bList.join('');
-        const cStr = (cList || []).join('');
-        if (betType === '2tan') return `${aStr} - ${bStr}`;
-        if (betType === '3puku') return `${aStr} = ${bStr} = ${cStr}`;
-        return `${aStr} - ${bStr} - ${cStr}`;
+        return Array.from(new Set((arr || []).filter(n => n >= 1 && n <= state.riderCount)));
       }
 
       function analyzeGoalAndBuildBets() {
-        // ゴールシーンが編集済みならゴール、未編集なら現在表示中のシーンを採用
-        const goalScene = state.scenes.goal && state.scenes.goal.edited
+        const goalScene = (state.scenes.goal && state.scenes.goal.edited)
           ? state.scenes.goal
           : state.scenes[PHASES[state.currentPhaseIndex].id];
-        const sourceLabel = (state.scenes.goal && state.scenes.goal.edited)
-          ? '⑥ゴール配置'
-          : `${PHASES[state.currentPhaseIndex].short}配置`;
+        const ridersMap = (goalScene && goalScene.riders) ? goalScene.riders : {};
+        const sorted = getSortedRiders(ridersMap);
+        const topNums = sorted.map(r => r.num);
 
-        const sorted = getSortedRiders(goalScene.riders);
-        if (sorted.length < 3) {
-          return { sourceLabel, detectedMode: 'mix', diagnosis: '選手データが不足しています', patterns: [] };
+        if (topNums.length < 3) {
+          return {
+            sourceLabel: '配置不足',
+            diagnosis: '選手が3車以上配置されると自動で買い目を生成します。',
+            recommendedStrategy: 'escape',
+            patterns: []
+          };
         }
 
         const r1 = sorted[0];
         const r2 = sorted[1];
         const r3 = sorted[2];
-        const top5 = sorted.slice(0, Math.min(5, sorted.length)).map(r => r.num);
-        const top4 = sorted.slice(0, Math.min(4, sorted.length)).map(r => r.num);
-        const top3 = [r1.num, r2.num, r3.num];
+        const r4 = sorted[3] || r3;
+        const r5 = sorted[4] || r4;
 
-        const l1 = findRiderLineInfo(r1.num);
-        const l2 = findRiderLineInfo(r2.num);
-        const l3 = findRiderLineInfo(r3.num);
-        const sameLine12 = l1.lineIndex !== -1 && l1.lineIndex === l2.lineIndex && l1.line.length > 1;
-        const sameLine123 = sameLine12 && l2.lineIndex === l3.lineIndex;
+        const info1 = findRiderLineInfo(r1.num);
+        const info2 = findRiderLineInfo(r2.num);
+        const sameLine12 = info1.lineIndex !== -1 && info1.lineIndex === info2.lineIndex && info1.line.length > 1;
+        const gap12 = Math.abs(r2.x - r1.x);
 
-        const gap12 = r2.x - r1.x;
-        const gap23 = r3.x - r2.x;
+        const m1 = getRiderNumericMetrics(r1.num);
+        const m2 = getRiderNumericMetrics(r2.num);
 
-        // 別線最上位の選手を探す
-        const bestOther = sorted.find(r => findRiderLineInfo(r.num).lineIndex !== l1.lineIndex) || r3;
-        const secondOther = sorted.find(r => r.num !== bestOther.num && findRiderLineInfo(r.num).lineIndex !== l1.lineIndex) || sorted[3] || r3;
-
-        // 展開モード自動診断
-        let detectedMode = 'escape';
-        let diagTitle = '';
-        let diagDesc = '';
-
-        if (r1.status === 'fade' || r2.status === 'sashi' || (sameLine12 && l1.indexInLine > l2.indexInLine)) {
-          detectedMode = 'sashi';
-          diagTitle = '差し・番手逆転シナリオ';
-          diagDesc = `${r1.num}番と${r2.num}番の差し交わし・番手抜け出しを重視した組み立てです。`;
-        } else if (sameLine12 && gap12 <= 0.10) {
-          detectedMode = 'orikaeshi';
-          diagTitle = '逃げ⇔差し 折り返し接戦（スジ本線）';
-          diagDesc = `同ライン${r1.num}-${r2.num}が僅差のため、逃げ切りと番手差しの折り返し（${r1.num}=${r2.num}）を軸にします。`;
-        } else if (!sameLine12 && gap12 <= 0.08 && gap23 <= 0.09) {
-          detectedMode = 'mix';
-          diagTitle = '別線混戦・波乱含み';
-          diagDesc = `別ライン同士（${r1.num}・${r2.num}・${r3.num}）が接戦。ボックスや別線折り返しが有効です。`;
-        } else if (sameLine123) {
-          detectedMode = 'escape';
-          diagTitle = 'ライン上位独占（完全スジ決着）';
-          diagDesc = `${r1.num}-${r2.num}-${r3.num}のライン押し切り本線＋番手差し折り返しをケアします。`;
+        // 自動決着パターン診断
+        let autoStrategy = 'escape';
+        let diagText = '';
+        if (sameLine12) {
+          if (r2.status === 'sashi' || (m2.sashi >= 3 && gap12 <= 0.12)) {
+            autoStrategy = 'sashi';
+            diagText = `ライン決着（${r1.num}-${r2.num}）で番手${r2.num}の差し切り優勢と診断`;
+          } else if (gap12 <= 0.11) {
+            autoStrategy = 'orikaeshi';
+            diagText = `ラインワンツー（${r1.num}=${r2.num}）接戦！逃げ⇔差し折り返し推奨`;
+          } else {
+            autoStrategy = 'escape';
+            diagText = `${r1.num}番がリードを保つ逃げ・捲り切り優勢と診断`;
+          }
+        } else if (gap12 <= 0.09) {
+          autoStrategy = 'mix';
+          diagText = `別線（${r1.num} vs ${r2.num}）がゴール前接戦！混戦・スジ違い波乱警戒`;
         } else {
-          detectedMode = 'escape';
-          diagTitle = '先頭押し切り本線';
-          diagDesc = `${r1.num}番の押し切りを軸に、2〜3着へ追走・別線勢を流す構成です。`;
+          autoStrategy = 'escape';
+          diagText = `${r1.num}番が別線を突き放す押し切り優勢と診断`;
         }
 
-        const activeStrategy = state.betStrategy === 'auto' ? detectedMode : state.betStrategy;
-        const bt = state.betType;
+        const activeStrategy = state.betStrategy === 'auto' ? autoStrategy : state.betStrategy;
+        const betType = state.betType || '3tan';
         const patterns = [];
 
-        const makeCard = (tag, tagCls, title, desc, aList, bList, cList, customNotation = null, customPts = null) => {
-          const a = uniqueNums(aList);
-          const b = uniqueNums(bList);
-          const c = uniqueNums(cList || []);
-          const pts = customPts !== null
-            ? customPts
-            : (bt === '2tan' ? count2TanFormation(a, b) : (bt === '3puku' ? count3PukuCombo(a, b, c) : count3TanFormation(a, b, c)));
-          const notation = customNotation || formatFormationText(bt, a, b, c);
-          patterns.push({ tag, tagCls, title, desc, notation, pts });
+        const pushPattern = (tag, tagCls, title, desc, f1, f2, f3) => {
+          const a1 = uniqueNums(f1);
+          const a2 = uniqueNums(f2);
+          const a3 = uniqueNums(f3);
+          let notation = '';
+          let pts = 0;
+
+          if (betType === '3tan') {
+            pts = count3TanFormation(a1, a2, a3);
+            notation = `${a1.join('')} - ${a2.join('')} - ${a3.join('')}`;
+          } else if (betType === '2tan') {
+            pts = count2TanFormation(a1, a2);
+            notation = `${a1.join('')} - ${a2.join('')}`;
+          } else {
+            pts = count3PukuFormation(a1, a2, a3);
+            notation = `${a1.join('')} = ${a2.join('')} = ${a3.join('')}`;
+          }
+
+          if (pts > 0) {
+            patterns.push({ tag, tagCls, title, desc, notation, pts });
+          }
         };
 
-        // 1. ◎ 本線フォーメーション
-        if (activeStrategy === 'orikaeshi') {
-          const thirdPool = uniqueNums([r3.num, bestOther.num, top5[3], top5[4]]).slice(0, 4);
-          makeCard(
-            '◎ 本線', 'bg-rose-500/20 text-rose-300 border-rose-500/40',
-            '逃げ⇔差し 折り返し軸',
-            `${r1.num}番の押し切りと${r2.num}番の差し返しを両面カバーする王道フォーメーション。`,
-            [r1.num, r2.num], [r1.num, r2.num], thirdPool,
-            bt === '2tan' ? `${r1.num} = ${r2.num}` : (bt === '3puku' ? `${r1.num} = ${r2.num} = ${thirdPool.join('')}` : `${r1.num} = ${r2.num} - ${thirdPool.join('')}`)
-          );
+        const c1 = r1.num;
+        const c2 = r2.num;
+        const c3 = r3.num;
+        const c4 = r4.num;
+        const c5 = r5.num;
+        const top4 = uniqueNums([c1, c2, c3, c4]);
+        const top5 = uniqueNums([c1, c2, c3, c4, c5]);
+
+        if (activeStrategy === 'escape') {
+          pushPattern('本線', 'bg-amber-400 text-slate-950', '押し切り本線', `${c1}番の1着固定で2・3着を絞る王道フォーメーション`, [c1], [c2, c3], [c2, c3, c4, c5]);
+          pushPattern('押さえ', 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40', '2着逆転ケア', `${c2}番が交わした場合の保険`, [c2], [c1, c3], [c1, c3, c4]);
+        } else if (activeStrategy === 'orikaeshi') {
+          pushPattern('本線', 'bg-amber-400 text-slate-950', '逃げ⇔差し折り返し', `${c1}=${c2}の裏表から3着流し`, [c1, c2], [c1, c2], [c3, c4, c5]);
+          pushPattern('中穴', 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40', '3番手割り込み', `${c1}・${c2}のどちらかが2着に外れた目`, [c1, c2], [c3, c4], [c1, c2, c3, c4]);
         } else if (activeStrategy === 'sashi') {
-          const firsts = sameLine12 ? [r2.num, r1.num] : [r1.num, r2.num];
-          const seconds = uniqueNums([r1.num, r2.num, r3.num, bestOther.num]).slice(0, 3);
-          const thirds = uniqueNums([...top5]).slice(0, 4);
-          makeCard(
-            '◎ 本線', 'bg-rose-500/20 text-rose-300 border-rose-500/40',
-            '番手差し・逆転フォーメーション',
-            `${firsts[0]}番の差し切りを上位評価しつつ、粘り込みも押さえます。`,
-            [firsts[0]], seconds, thirds
-          );
-        } else if (activeStrategy === 'mix') {
-          makeCard(
-            '◎ 本線', 'bg-rose-500/20 text-rose-300 border-rose-500/40',
-            '上位3車 フォーメーション',
-            '別線接戦を想定し、上位3車の着順入れ替わりを中心に組み立て。',
-            top3, top3, top4
-          );
+          pushPattern('本線', 'bg-amber-400 text-slate-950', '番手差し切り本線', `${c2}番の差し切り1着固定`, [c2], [c1, c3, c4], [c1, c3, c4, c5]);
+          pushPattern('押さえ', 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40', '先頭粘り残り', `${c1}番がそのまま押し切った場合の押さえ`, [c1], [c2, c3], [c2, c3, c4]);
         } else {
-          const sec = uniqueNums([r2.num, r3.num, bestOther.num]).slice(0, 3);
-          const thd = uniqueNums([r2.num, r3.num, bestOther.num, top5[3], top5[4]]).slice(0, 4);
-          makeCard(
-            '◎ 本線', 'bg-rose-500/20 text-rose-300 border-rose-500/40',
-            '先頭1着固定 フォーメーション',
-            `${r1.num}番の逃げ・捲り切りを信頼した本線流し。`,
-            [r1.num], sec, thd
-          );
+          pushPattern('本線', 'bg-amber-400 text-slate-950', '上位混戦ボックス型', `上位3車（${c1}・${c2}・${c3}）の力勝負＋ヒモ広げ`, [c1, c2, c3], [c1, c2, c3], top5);
+          pushPattern('狙い目', 'bg-rose-500/20 text-rose-300 border border-rose-500/40', '別線一発・波乱狙い', `${c3}・${c4}番の突き抜け高配当狙い`, [c3, c4], [c1, c2, c3, c4], top4);
         }
 
-        // 2. ○ 折り返し / スジ違い（2着ズラし）
-        if (sameLine12) {
-          const altSecond = uniqueNums([bestOther.num, r3.num, secondOther.num]).slice(0, 3);
-          const altThird = uniqueNums([r2.num, r3.num, bestOther.num, secondOther.num]).slice(0, 4);
-          makeCard(
-            '○ 折り返し/ズラし', 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40',
-            activeStrategy === 'escape' ? '番手差し折り返しケア' : 'スジ違い（別線2着割込み）',
-            activeStrategy === 'escape'
-              ? `${r1.num}番がゴール前で甘くなり、番手${r2.num}番が差す裏目パターン。`
-              : `${r1.num}番は残るが番手${r2.num}番が離れ・捌かれて別線${bestOther.num}番が2着に入る形。`,
-            activeStrategy === 'escape' ? [r2.num] : [r1.num, r2.num],
-            activeStrategy === 'escape' ? [r1.num, r3.num, bestOther.num] : altSecond,
-            activeStrategy === 'escape' ? uniqueNums([r1.num, r3.num, bestOther.num, top5[3]]) : altThird
-          );
-        } else {
-          makeCard(
-            '○ 折り返し', 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40',
-            '1着⇔2着 折り返しフォーメーション',
-            `別線${r1.num}番と${r2.num}番のゴール前接戦による裏目カバー。`,
-            [r1.num, r2.num], [r1.num, r2.num, r3.num], top4
-          );
-        }
-
-        // 3. △ ボックス買い
-        const boxList = activeStrategy === 'mix' ? top4 : top3;
-        const boxPts = bt === '2tan'
-          ? boxList.length * (boxList.length - 1)
-          : (bt === '3puku'
-            ? (boxList.length * (boxList.length - 1) * (boxList.length - 2)) / 6
-            : boxList.length * (boxList.length - 1) * (boxList.length - 2));
-        makeCard(
-          '△ ボックス', 'bg-amber-500/20 text-amber-300 border-amber-500/40',
-          `上位${boxList.length}車ボックス`,
-          'ゴール前の踏み合い・差し脚の伸び次第で着順が入れ替わっても拾える安心買い。',
-          boxList, boxList, boxList,
-          `${boxList.join('・')} BOX`,
-          boxPts
-        );
-
-        // 4. ★ 穴・別線 / 失速ケア
-        const upsetHead = uniqueNums([bestOther.num, r3.num]).slice(0, 2);
-        const upsetSecond = uniqueNums([r2.num, bestOther.num, secondOther.num, r3.num]).slice(0, 3);
-        const upsetThird = uniqueNums([r1.num, r2.num, r3.num, bestOther.num, secondOther.num]).slice(0, 4);
-        makeCard(
-          '★ 穴・別線ケア', 'bg-purple-500/20 text-purple-300 border-purple-500/40',
-          '先行失速・別線一発狙い',
-          `${r1.num}番が先行争いで脚を使い失速した場合、別線${bestOther.num}番らが突き抜ける高配当ケア。`,
-          upsetHead, upsetSecond, upsetThird
-        );
-
+        const isGoalEdited = Boolean(state.scenes.goal && state.scenes.goal.edited);
         return {
-          sourceLabel,
-          detectedMode,
-          diagTitle,
-          diagDesc,
+          sourceLabel: isGoalEdited ? '⑥ゴール配置' : `${PHASES[state.currentPhaseIndex].short}配置`,
+          diagnosis: diagText,
+          recommendedStrategy: autoStrategy,
           patterns
         };
       }
 
       function renderBettingSection() {
-        // 券種ボタン更新
+        if (!el.betDiagnosisBox || !el.betCardsContainer) return;
+
+        // 券種ボタンの見た目更新
         document.querySelectorAll('.bet-type-btn').forEach(btn => {
           const active = btn.dataset.betType === state.betType;
           btn.className = `bet-type-btn px-2.5 py-1 rounded-lg text-[11px] font-black transition ${
@@ -2397,73 +3126,105 @@
           }`;
         });
 
-        // 想定モードボタン更新
+        // 戦略ボタンの見た目更新
         document.querySelectorAll('.bet-strategy-btn').forEach(btn => {
           const active = btn.dataset.betStrategy === state.betStrategy;
           btn.className = `bet-strategy-btn shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
             active
-              ? 'bg-cyan-500 text-slate-950 border-cyan-400'
-              : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-600'
+              ? 'bg-cyan-500/20 text-cyan-300 border-cyan-400'
+              : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
           }`;
         });
 
-        const analysis = analyzeGoalAndBuildBets();
+        const res = analyzeGoalAndBuildBets();
         el.betDiagnosisBox.innerHTML = `
-          <div class="min-w-0">
-            <div class="flex items-center gap-1.5 flex-wrap">
-              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 text-[10px] font-black">${escapeHtml(analysis.sourceLabel)}</span>
-              <span class="font-black text-white">${escapeHtml(analysis.diagTitle)}</span>
-            </div>
-            <p class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(analysis.diagDesc)}</p>
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-black text-[10px] shrink-0">${escapeHtml(res.sourceLabel)}</span>
+            <span class="text-slate-200 font-bold truncate">${escapeHtml(res.diagnosis)}</span>
           </div>
         `;
 
         el.betCardsContainer.innerHTML = '';
-        const betTypeLabel = state.betType === '3tan' ? '3連単' : (state.betType === '2tan' ? '2車単' : '3連複');
-
-        analysis.patterns.forEach(p => {
+        res.patterns.forEach(p => {
           const card = document.createElement('div');
-          card.className = 'rounded-xl bg-slate-950/85 border border-slate-800 p-3 flex flex-col justify-between gap-2';
+          card.className = 'rounded-xl bg-slate-950/85 border border-slate-800 p-2.5 flex flex-col gap-1.5';
           card.innerHTML = `
-            <div>
-              <div class="flex items-center justify-between gap-2 mb-1">
-                <div class="flex items-center gap-1.5">
-                  <span class="px-1.5 py-0.5 rounded border text-[10px] font-black ${p.tagCls}">${p.tag}</span>
-                  <span class="text-xs font-black text-white">${escapeHtml(p.title)}</span>
-                </div>
-                <span class="text-[11px] font-mono font-black text-amber-300">${p.pts}点</span>
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-black shrink-0 ${p.tagCls}">${escapeHtml(p.tag)}</span>
+                <span class="text-xs font-black text-white truncate">${escapeHtml(p.title)}</span>
               </div>
-              <div class="rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-2 my-1.5 flex items-center justify-between gap-2">
-                <span class="text-xs sm:text-sm font-mono font-black text-cyan-200 tracking-wide">${escapeHtml(p.notation)}</span>
-                <span class="text-[10px] font-bold text-slate-500 shrink-0">${betTypeLabel}</span>
-              </div>
-              <p class="text-[11px] text-slate-400 leading-relaxed">${escapeHtml(p.desc)}</p>
+              <span class="text-[11px] font-mono font-black text-amber-300 shrink-0">${p.pts}点</span>
             </div>
-            <div class="flex items-center justify-end gap-1.5 pt-1 border-t border-slate-800/70">
-              <button type="button" class="btn-bet-copy px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-200 border border-slate-700 transition">コピー</button>
-              <button type="button" class="btn-bet-memo px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-[11px] font-bold text-cyan-300 border border-cyan-500/40 transition">メモに追記</button>
+            <div class="rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-1.5 flex items-center justify-between gap-2">
+              <span class="font-mono text-sm font-black text-cyan-300 tracking-wide">${escapeHtml(p.notation)}</span>
+              <button type="button" class="btn-copy-bet px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-200 border border-slate-700 shrink-0">コピー</button>
             </div>
+            <p class="text-[10px] text-slate-400 leading-snug">${escapeHtml(p.desc)}</p>
           `;
-
-          const copyStr = `【${p.tag} ${betTypeLabel}】${p.notation}（${p.pts}点）`;
-          card.querySelector('.btn-bet-copy').addEventListener('click', () => copyTextToClipboard(copyStr));
-          card.querySelector('.btn-bet-memo').addEventListener('click', () => {
-            state.memo = state.memo ? `${state.memo}\n${copyStr}` : copyStr;
-            el.memoTextarea.value = state.memo;
-            saveStateToStorage();
-            showToast('買い目を予想メモに追記しました');
+          card.querySelector('.btn-copy-bet').addEventListener('click', () => {
+            copyTextToClipboard(`${p.title}: ${p.notation} (${p.pts}点)`);
           });
           el.betCardsContainer.appendChild(card);
         });
       }
 
       // ==========================================
-      // 展開アニメーション再生
+      // 展開アニメーション再生（rAF完全同期・緩急・速度切替・軌跡＆背景演出）
       // ==========================================
+      function evalEasing(t, name) {
+        if (name === 'easeInQuad') return t * t;
+        if (name === 'easeOutCubic') return 1 - Math.pow(1 - t, 3);
+        if (name === 'easeInOutQuad') return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; // easeInOutCubic
+      }
+
+      function interpolateRidersMap(fromMap, toMap, easedT, rawT) {
+        const out = {};
+        const arcWave = Math.sin(Math.PI * rawT); // 追い抜き・捲り時の自然な外カーブ
+
+        for (let num = 1; num <= state.riderCount; num++) {
+          const a = fromMap[num];
+          const b = toMap[num];
+          if (!a && !b) continue;
+          const fa = a || b;
+          const fb = b || a;
+          const dx = fb.x - fa.x;
+          // 大きく左（前方）に上がる動きはわずかに外（Y小）へ膨らませて追い抜き感を演出
+          const overtakeArcY = dx < -0.10 ? -Math.min(0.055, Math.abs(dx) * 0.14) * arcWave : 0;
+
+          out[num] = {
+            x: clamp(fa.x + dx * easedT, 0.06, 0.94),
+            y: clamp(fa.y + (fb.y - fa.y) * easedT + overtakeArcY, 0.12, 0.89),
+            status: easedT >= 0.6 ? fb.status : fa.status
+          };
+        }
+        return out;
+      }
+
+      function stepPhaseBy(delta) {
+        if (isAnimating) stopAnimation();
+        const nextIdx = clamp(state.currentPhaseIndex + delta, 0, PHASES.length - 1);
+        if (nextIdx === state.currentPhaseIndex) return;
+        switchPhase(nextIdx);
+        const p = PHASES[nextIdx];
+        const prevKey = `${PHASES[Math.max(0, nextIdx - 1)].id}->${p.id}`;
+        const prof = TRANSITION_PROFILES[prevKey];
+        showStagePhaseBanner(p.title, prof ? prof.label : '', 850);
+      }
+
       function stopAnimation() {
+        if (animRafId !== null) {
+          cancelAnimationFrame(animRafId);
+          animRafId = null;
+        }
         animTimers.forEach(t => clearTimeout(t));
         animTimers = [];
         isAnimating = false;
+        if (el.bankSpeedLines) el.bankSpeedLines.classList.remove('is-active');
+        if (el.ridersLayer) {
+          el.ridersLayer.querySelectorAll('.rider-token').forEach(node => node.classList.remove('is-raf-anim'));
+        }
         el.playBtnLabel.textContent = '展開再生';
         el.playIconSvg.innerHTML = '<polygon points="5 3 19 12 5 21 5 3" />';
         renderAll();
@@ -2475,33 +3236,110 @@
           return;
         }
 
-        // 編集済みシーンがあればそれを順番に再生、無ければ全6シーン再生
-        const editedIndices = PHASES.map((p, idx) => (state.scenes[p.id] && state.scenes[p.id].edited ? idx : -1)).filter(i => i >= 0);
+        // 編集済みシーンが2つ以上あればそれを順番に再生、無ければ全6シーン再生
+        const editedIndices = PHASES
+          .map((p, idx) => (state.scenes[p.id] && state.scenes[p.id].edited ? idx : -1))
+          .filter(i => i >= 0);
         const sequence = editedIndices.length >= 2 ? editedIndices : PHASES.map((_, i) => i);
+        if (sequence.length < 2) {
+          showToast('2つ以上のシーンを配置すると再生できます');
+          return;
+        }
 
+        const speedFactor = clamp(Number(state.animSpeed) || 1, 0.5, 2.5);
         isAnimating = true;
         el.playBtnLabel.textContent = '停止';
         el.playIconSvg.innerHTML = '<rect x="6" y="5" width="4" height="14" /><rect x="14" y="5" width="4" height="14" />';
+        if (el.bankSpeedLines) el.bankSpeedLines.classList.add('is-active');
 
-        sequence.forEach((phaseIdx, step) => {
-          const timer = setTimeout(() => {
-            state.currentPhaseIndex = phaseIdx;
-            const p = PHASES[phaseIdx];
-            const scene = state.scenes[p.id];
-            el.stagePhaseTitle.textContent = p.title;
-            renderPhaseTabs();
-            renderStageRiders(scene.riders, step > 0);
-            renderLiveOrder(scene.riders);
+        let segIdx = 0;
+        let phaseMode = 'hold'; // 'hold' | 'move'
+        let phaseStartTs = performance.now();
+        let lastFrameTs = phaseStartTs;
 
-            if (step === sequence.length - 1) {
-              const endTimer = setTimeout(() => {
-                stopAnimation();
-              }, 1050);
-              animTimers.push(endTimer);
+        // 最初のシーンを表示してスタート
+        const firstPhaseIdx = sequence[0];
+        state.currentPhaseIndex = firstPhaseIdx;
+        const firstScene = state.scenes[PHASES[firstPhaseIdx].id];
+        el.stagePhaseTitle.textContent = PHASES[firstPhaseIdx].title;
+        renderPhaseTabs();
+        renderStageRiders(firstScene.riders, false);
+        el.ridersLayer.querySelectorAll('.rider-token').forEach(node => node.classList.add('is-raf-anim'));
+        renderTrailLayer(null, null, false);
+        renderLiveOrder(firstScene.riders);
+        renderTacticalCommentPanel(firstScene.riders);
+        showStagePhaseBanner(PHASES[firstPhaseIdx].title, 'スタート隊列', 700 / speedFactor);
+        updateAnimControlsUi(`再生開始: ${PHASES[firstPhaseIdx].short}`, 6);
+
+        const tick = (now) => {
+          if (!isAnimating) return;
+          const dtSec = Math.min(0.05, Math.max(0, (now - lastFrameTs) / 1000));
+          lastFrameTs = now;
+
+          const currIdx = sequence[segIdx];
+          const nextIdx = sequence[segIdx + 1];
+          const currPhase = PHASES[currIdx];
+          const nextPhase = nextIdx !== undefined ? PHASES[nextIdx] : null;
+          const key = nextPhase ? `${currPhase.id}->${nextPhase.id}` : '';
+          const prof = TRANSITION_PROFILES[key] || { duration: 1200, hold: 420, speedPx: 180, easing: 'easeInOutCubic', label: '' };
+
+          // バンク背景のスピードラインを右へスクロール（フェーズごとのスピード感）
+          const activeSpeedPx = (phaseMode === 'hold' ? prof.speedPx * 0.45 : prof.speedPx) * speedFactor;
+          bgScrollOffsetPx = (bgScrollOffsetPx + activeSpeedPx * dtSec) % 160;
+          if (el.bankSpeedLines) {
+            el.bankSpeedLines.style.backgroundPosition = `${bgScrollOffsetPx.toFixed(1)}px 0`;
+          }
+
+          if (!nextPhase) {
+            // ゴール到着後の余韻ホールドが終わったら終了
+            if (now - phaseStartTs >= 800 / speedFactor) {
+              stopAnimation();
+              return;
             }
-          }, step * 1150);
-          animTimers.push(timer);
-        });
+            animRafId = requestAnimationFrame(tick);
+            return;
+          }
+
+          const elapsed = now - phaseStartTs;
+
+          if (phaseMode === 'hold') {
+            const holdMs = (segIdx === 0 ? 480 : prof.hold) / speedFactor;
+            if (elapsed >= holdMs) {
+              phaseMode = 'move';
+              phaseStartTs = now;
+              showStagePhaseBanner(nextPhase.title, prof.label, Math.max(700, (prof.duration * 0.72) / speedFactor));
+            }
+          } else {
+            const moveMs = prof.duration / speedFactor;
+            const rawT = clamp(elapsed / moveMs, 0, 1);
+            const easedT = evalEasing(rawT, prof.easing);
+
+            const fromRiders = state.scenes[currPhase.id].riders;
+            const toRiders = state.scenes[nextPhase.id].riders;
+            const interp = interpolateRidersMap(fromRiders, toRiders, easedT, rawT);
+
+            updateStageVisualsFast(interp);
+            renderTrailLayer(fromRiders, interp, true);
+
+            const overallPct = ((segIdx + rawT) / Math.max(1, sequence.length - 1)) * 100;
+            updateAnimControlsUi(`${currPhase.short} → ${nextPhase.short}（${prof.label || '移動中'}）`, overallPct);
+
+            if (rawT >= 1) {
+              segIdx += 1;
+              state.currentPhaseIndex = sequence[segIdx];
+              el.stagePhaseTitle.textContent = PHASES[state.currentPhaseIndex].title;
+              renderPhaseTabs();
+              renderLiveOrder(toRiders);
+              renderTacticalCommentPanel(toRiders);
+              phaseMode = 'hold';
+              phaseStartTs = now;
+            }
+          }
+
+          animRafId = requestAnimationFrame(tick);
+        };
+
+        animRafId = requestAnimationFrame(tick);
       }
 
       // ==========================================
@@ -3243,7 +4081,10 @@
           if (resizeTimer) clearTimeout(resizeTimer);
           resizeTimer = setTimeout(() => {
             const scene = state.scenes[PHASES[state.currentPhaseIndex].id];
-            if (scene) renderStageRiders(scene.riders);
+            if (scene) {
+              renderStageRiders(scene.riders);
+              renderTrailLayer(getPreviousSceneRiders(state.currentPhaseIndex), scene.riders, false);
+            }
           }, 80);
         });
 
@@ -3258,8 +4099,6 @@
           saveStateToStorage();
           updateModeButtons();
         });
-
-        // シーンリセット
         el.btnResetScene.addEventListener('click', () => {
           if (isAnimating) stopAnimation();
           const phaseId = PHASES[state.currentPhaseIndex].id;
@@ -3269,11 +4108,51 @@
           };
           saveStateToStorage();
           renderAll();
-          showToast('このシーンを初期隊列に戻しました');
+          showToast(`${PHASES[state.currentPhaseIndex].short}を初期隊列に戻しました`);
         });
 
-        // アニメーション再生
+        // アニメーション再生 ＆ 速度・コマ送り・軌跡
         el.btnPlayAnim.addEventListener('click', toggleAnimation);
+        if (el.btnPrevPhase) el.btnPrevPhase.addEventListener('click', () => stepPhaseBy(-1));
+        if (el.btnNextPhase) el.btnNextPhase.addEventListener('click', () => stepPhaseBy(1));
+        document.querySelectorAll('.anim-speed-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const sp = Number(btn.dataset.animSpeed);
+            if (![0.7, 1, 1.5].includes(sp)) return;
+            state.animSpeed = sp;
+            saveStateToStorage();
+            updateAnimControlsUi();
+            showToast(`再生速度を ${sp}x に変更しました`);
+          });
+        });
+        if (el.btnToggleTrail) {
+          el.btnToggleTrail.addEventListener('click', () => {
+            state.showTrail = !state.showTrail;
+            saveStateToStorage();
+            updateAnimControlsUi();
+            const scene = state.scenes[PHASES[state.currentPhaseIndex].id];
+            if (scene) renderTrailLayer(getPreviousSceneRiders(state.currentPhaseIndex), scene.riders, false);
+          });
+        }
+
+        // 展開予測コメントパネル操作
+        if (el.btnToggleTactical) {
+          el.btnToggleTactical.addEventListener('click', () => {
+            state.tacticalCollapsed = !state.tacticalCollapsed;
+            saveStateToStorage();
+            const scene = state.scenes[PHASES[state.currentPhaseIndex].id];
+            if (scene) renderTacticalCommentPanel(scene.riders);
+          });
+        }
+        if (el.btnCopyTacticalMemo) {
+          el.btnCopyTacticalMemo.addEventListener('click', () => {
+            if (!lastTacticalSummaryText) return;
+            state.memo = state.memo ? `${state.memo}\n${lastTacticalSummaryText}` : lastTacticalSummaryText;
+            if (el.memoTextarea) el.memoTextarea.value = state.memo;
+            saveStateToStorage();
+            showToast('展開予測コメントをメモに追記しました');
+          });
+        }
 
         // 券種＆戦略切替
         document.querySelectorAll('.bet-type-btn').forEach(btn => {
@@ -3523,14 +4402,20 @@
           // レイアウト確定後にSVGラインを正確な幅で再描画
           requestAnimationFrame(() => {
             const scene = state.scenes[PHASES[state.currentPhaseIndex].id];
-            if (scene) renderStageRiders(scene.riders);
+            if (scene) {
+              renderStageRiders(scene.riders);
+              renderTrailLayer(getPreviousSceneRiders(state.currentPhaseIndex), scene.riders, false);
+            }
           });
 
           // バンクサイズ変化（初回レイアウト確定・回転等）を監視してラインを再描画
           if (typeof ResizeObserver !== 'undefined' && el.bankStage) {
             const ro = new ResizeObserver(() => {
               const scene = state.scenes[PHASES[state.currentPhaseIndex].id];
-              if (!dragSession && scene) renderStageRiders(scene.riders);
+              if (!dragSession && !isAnimating && scene) {
+                renderStageRiders(scene.riders);
+                renderTrailLayer(getPreviousSceneRiders(state.currentPhaseIndex), scene.riders, false);
+              }
             });
             ro.observe(el.bankStage);
           }
