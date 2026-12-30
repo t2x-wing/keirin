@@ -1,0 +1,3358 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>競輪 展開シミュレーター</title>
+  <!-- iPhone ホーム画面追加時の全画面アプリ化（PWA / スタンドアロン）設定 -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="競輪シミュ" />
+  <meta name="theme-color" content="#0f172a" />
+  <!-- 専用アイコン（起動時にJSで高解像度PNGを自動生成して設定） -->
+  <link id="apple-touch-icon-link" rel="apple-touch-icon" sizes="180x180" href="" />
+  <link id="favicon-link" rel="icon" type="image/png" href="" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;900&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    /* ベースフォント設定＆iPhoneノッチ/ホームバー(Safe Area)対応 */
+    body {
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    .safe-area-header {
+      padding-top: env(safe-area-inset-top);
+    }
+
+    /* バンク上のタッチスクロール防止 */
+    #bank-stage {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* 選手トークンのスタイルとトランジション */
+    .rider-token {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      touch-action: none;
+      cursor: grab;
+      transition: box-shadow 0.15s ease, filter 0.15s ease;
+      will-change: left, top, transform;
+    }
+    .rider-token:active,
+    .rider-token.is-dragging {
+      cursor: grabbing;
+      z-index: 50 !important;
+      transform: translate(-50%, -50%) scale(1.16);
+      box-shadow: 0 12px 24px rgba(0, 0, 0, 0.55), 0 0 0 4px rgba(250, 204, 21, 0.85);
+    }
+    .rider-token.is-selected {
+      z-index: 40;
+      box-shadow: 0 0 0 3px #38bdf8, 0 8px 18px rgba(0, 0, 0, 0.45);
+    }
+    .rider-token.status-fade {
+      opacity: 0.72;
+      filter: grayscale(0.35);
+    }
+
+    /* スクロールバーのスリム化（横並びタイムライン用） */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* バンクの走路テクスチャ風グラデーション */
+    .bank-surface {
+      background:
+        repeating-linear-gradient(
+          90deg,
+          rgba(255, 255, 255, 0.025) 0px,
+          rgba(255, 255, 255, 0.025) 1px,
+          transparent 1px,
+          transparent 64px
+        ),
+        linear-gradient(
+          180deg,
+          #1e293b 0%,
+          #263345 14%,
+          #334155 15%,
+          #3b4b61 68%,
+          #2c3a4d 84%,
+          #14532d 85%,
+          #166534 100%
+        );
+    }
+
+    /* トーストアニメーション */
+    @keyframes toastIn {
+      from { opacity: 0; transform: translate(-50%, 16px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-enter {
+      animation: toastIn 0.22s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- ヘッダー -->
+  <header class="safe-area-header bg-slate-900/95 border-b border-slate-800 sticky top-0 z-30 backdrop-blur">
+    <div class="max-w-6xl mx-auto px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-500 flex items-center justify-center shadow-lg shadow-emerald-500/20 shrink-0">
+          <!-- 競輪バンク・車輪アイコン -->
+          <svg class="w-5 h-5 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9" />
+            <circle cx="12" cy="12" r="2.5" />
+            <path d="M12 3v6.5M12 14.5V21M3 12h6.5M14.5 12H21" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-black tracking-tight text-white truncate">競輪 展開シミュレーター</h1>
+          <p id="header-lineup-summary" class="text-[11px] sm:text-xs text-slate-400 truncate">並び: 1-2-3 / 4-5-6 / 7-8-9</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button id="btn-open-history" type="button" class="px-2.5 sm:px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-100 font-bold text-xs sm:text-sm transition border border-slate-700 flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
+          </svg>
+          <span>履歴</span>
+          <span id="history-count-badge" class="hidden px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[10px] font-black leading-none">0</span>
+        </button>
+        <button id="btn-open-lineup" type="button" class="px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-bold text-xs sm:text-sm transition shadow-md shadow-emerald-500/20 flex items-center gap-1.5">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+          </svg>
+          <span>並び設定</span>
+        </button>
+        <button id="btn-open-help" type="button" aria-label="使い方" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition border border-slate-700">
+          <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><line x1="12" y1="17" x2="12.01" y2="17" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-2.5 sm:px-5 py-3 flex flex-col gap-3">
+
+    <!-- 1. 展開タイムライン（フェーズ切替＆アニメーション再生） -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-xl">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">展開シーン</span>
+          <span id="phase-hint-badge" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-cyan-300 border border-slate-700">
+            タッチ＆ドラッグで移動
+          </span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="btn-copy-prev" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-xs font-semibold border border-slate-700 transition disabled:opacity-40" title="1つ前のシーンの隊列を現在シーンにコピー">
+            前シーンから複写
+          </button>
+          <button id="btn-reset-phase" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 text-xs font-semibold border border-slate-700 transition" title="現在のシーンを初手隊列にリセット">
+            整列
+          </button>
+          <button id="btn-play-anim" type="button" class="px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 active:scale-95 text-slate-950 text-xs font-extrabold transition flex items-center gap-1 shadow shadow-cyan-500/20">
+            <svg id="play-icon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4" /></svg>
+            <span id="play-label">展開再生</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- フェーズタブ一覧 -->
+      <div id="phase-tabs" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <!-- JSで動的生成 -->
+      </div>
+    </section>
+
+    <!-- 2. インタラクティブ・バンクステージ -->
+    <section class="relative bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
+      <!-- ステージ上部ステータスバー -->
+      <div class="px-3 py-2 bg-slate-900/90 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2 font-bold text-slate-200">
+          <span class="inline-flex items-center gap-1 text-emerald-400">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12" /><polyline points="12 19 5 12 12 5" /></svg>
+            進行方向（左が先頭）
+          </span>
+          <span class="text-slate-600">|</span>
+          <span id="stage-phase-title" class="text-cyan-300">① 初手（周回）</span>
+        </div>
+
+        <!-- 移動モード切替トグル -->
+        <div class="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800">
+          <button id="mode-line" type="button" class="px-2.5 py-1 rounded-lg text-xs font-bold transition bg-emerald-500 text-slate-950 shadow">
+            ライン連動
+          </button>
+          <button id="mode-single" type="button" class="px-2.5 py-1 rounded-lg text-xs font-bold transition text-slate-400 hover:text-white">
+            個別移動
+          </button>
+        </div>
+      </div>
+
+      <!-- バンク本体 -->
+      <div id="bank-stage" class="bank-surface relative w-full h-[310px] sm:h-[370px] md:h-[410px] overflow-hidden">
+        <!-- SVG背景：走路ライン・ライン連結線・軌跡 -->
+        <svg id="bank-svg" class="absolute inset-0 w-full h-full pointer-events-none z-[1]" preserveAspectRatio="none">
+          <!-- 退避路境界線（上側アウト） -->
+          <line x1="0%" y1="14.5%" x2="100%" y2="14.5%" stroke="rgba(255,255,255,0.22)" stroke-width="2" stroke-dasharray="8 6" />
+          <!-- 外帯線（真ん中付近） -->
+          <line x1="0%" y1="54%" x2="100%" y2="54%" stroke="rgba(251,191,36,0.45)" stroke-width="2" />
+          <!-- 内圏線（インコース基準線） -->
+          <line x1="0%" y1="84%" x2="100%" y2="84%" stroke="rgba(255,255,255,0.75)" stroke-width="3" />
+          <!-- ゴールライン（左側） -->
+          <line id="goal-line-svg" x1="11%" y1="14.5%" x2="11%" y2="84%" stroke="rgba(244,63,94,0.65)" stroke-width="3" stroke-dasharray="6 4" />
+          <!-- ライン接続線グループ（JSで描画） -->
+          <g id="line-links-layer"></g>
+        </svg>
+
+        <!-- コース位置ラベル＆ラインカラー凡例 -->
+        <div class="pointer-events-none absolute top-1.5 left-3 z-[2] text-[10px] sm:text-xs font-bold tracking-wider text-slate-400/80">
+          ▲ 外（カマシ・捲り・ブロック）
+        </div>
+        <div id="stage-line-legend" class="pointer-events-none absolute top-1.5 right-2.5 z-[2] flex flex-wrap items-center justify-end gap-1 max-w-[62%]">
+          <!-- JSでライン色分け凡例を描画 -->
+        </div>
+        <div class="pointer-events-none absolute top-[55%] right-3 z-[2] text-[10px] font-semibold text-amber-300/60">
+          外帯線
+        </div>
+        <div class="pointer-events-none absolute bottom-1.5 left-3 z-[2] text-[10px] sm:text-xs font-bold tracking-wider text-emerald-300/80">
+          ▼ 内（イン・先頭誘導・内突き）
+        </div>
+        <div id="goal-label" class="pointer-events-none absolute top-[16%] left-[11%] z-[2] -translate-x-1/2 bg-rose-500/85 text-white text-[10px] font-black px-1.5 py-0.5 rounded shadow">
+          GOAL / 先頭基準
+        </div>
+
+        <!-- 選手トークン配置コンテナ -->
+        <div id="riders-layer" class="absolute inset-0 z-10"></div>
+      </div>
+
+      <!-- モード説明＆クイック展開コントロール -->
+      <div class="px-3 py-2.5 bg-slate-900/95 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <!-- 選択中選手のクイック操作パネル -->
+        <div id="selected-rider-bar" class="flex flex-wrap items-center gap-1.5 min-h-[36px]">
+          <!-- JSで更新 -->
+        </div>
+
+        <!-- モードヒント -->
+        <div id="mode-helper-text" class="text-[11px] text-slate-400 leading-tight sm:text-right">
+          <span class="text-emerald-400 font-bold">ライン連動ON:</span> 先頭を動かすとライン全員、番手を動かすと番手以降が連動（番手捲り）
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. リアルタイム暫定着順 ＆ 予想メモ -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+      <!-- 暫定着順パネル -->
+      <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-3 shadow-lg flex flex-col justify-between gap-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <h2 class="text-xs sm:text-sm font-black text-white">現在の並び順（先頭 → 後方）</h2>
+            <span id="order-badge-label" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">
+              着順シミュレーション
+            </span>
+          </div>
+          <button id="btn-copy-prediction" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-bold text-cyan-300 border border-slate-700 transition flex items-center gap-1">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+            予想コピー
+          </button>
+        </div>
+
+        <div id="live-order-list" class="flex flex-wrap items-center gap-2">
+          <!-- JSでリアルタイム着順を描画 -->
+        </div>
+      </div>
+
+      <!-- ライン構成サマリー＆展開メモ -->
+      <div class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-3 shadow-lg flex flex-col gap-2">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <h2 class="text-xs sm:text-sm font-black text-white">展開メモ</h2>
+            <span id="save-status-label" class="text-[11px] text-slate-400">自動保存</span>
+          </div>
+          <button id="btn-quick-save-history" type="button" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 active:scale-95 text-emerald-300 border border-emerald-500/35 text-xs font-bold transition flex items-center gap-1">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" /><polyline points="17 21 17 13 7 13 7 21" /><polyline points="7 3 7 8 15 8" />
+            </svg>
+            履歴に保存
+          </button>
+        </div>
+        <textarea id="race-memo" rows="2" placeholder="例：4番が赤板で抑えて先行、1番が最終2角から捲り返し。4番タレて番手5番と1-2の争い..." class="w-full rounded-xl bg-slate-950 border border-slate-800 focus:border-cyan-500 focus:outline-none px-3 py-2 text-xs sm:text-sm text-slate-200 placeholder-slate-500 resize-none"></textarea>
+      </div>
+    </section>
+
+    <!-- 4. ゴール展開 自動買い目予想（フォーメーション・折り返し・ボックス） -->
+    <section id="betting-section" class="bg-slate-900 border border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xl flex flex-col gap-3">
+      <!-- ヘッダー＆参照シーン表示 -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
+          <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-amber-400 to-rose-500 flex items-center justify-center text-slate-950 font-black text-xs shadow">
+            ¥
+          </div>
+          <h2 class="text-sm sm:text-base font-black text-white">自動買い目予想</h2>
+          <span id="bet-source-badge" class="text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+            ⑥ ゴール位置から算出
+          </span>
+          <button id="btn-jump-goal" type="button" class="hidden text-[11px] font-bold px-2 py-0.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition">
+            ⑥ゴールを編集する →
+          </button>
+        </div>
+
+        <!-- 券種切替 -->
+        <div class="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800">
+          <button type="button" data-bettype="3tan" class="bet-type-btn px-2.5 py-1 rounded-lg text-xs font-bold transition bg-amber-400 text-slate-950 shadow">
+            3連単
+          </button>
+          <button type="button" data-bettype="2tan" class="bet-type-btn px-2.5 py-1 rounded-lg text-xs font-bold transition text-slate-400 hover:text-white">
+            2車単
+          </button>
+          <button type="button" data-bettype="3puku" class="bet-type-btn px-2.5 py-1 rounded-lg text-xs font-bold transition text-slate-400 hover:text-white">
+            3連複
+          </button>
+        </div>
+      </div>
+
+      <!-- 展開自動診断バナー ＆ 決まり手・折り返し方針コントロール -->
+      <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-2.5 sm:p-3 flex flex-col gap-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div id="bet-diagnosis-text" class="text-xs sm:text-sm text-slate-200 font-semibold leading-snug">
+            <!-- JSで展開診断コメントを表示 -->
+          </div>
+          <span id="bet-auto-tag" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shrink-0">
+            自動判定
+          </span>
+        </div>
+
+        <!-- 決まり手・折り返しシナリオ切替チップ -->
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <span class="text-[11px] font-bold text-slate-400 shrink-0 mr-0.5">想定決着:</span>
+          <button type="button" data-strategy="auto" class="bet-strategy-btn shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition">
+            おまかせ自動
+          </button>
+          <button type="button" data-strategy="escape" class="bet-strategy-btn shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition">
+            逃げ・捲り切り
+          </button>
+          <button type="button" data-strategy="orikaeshi" class="bet-strategy-btn shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition">
+            逃げ⇔差し折り返し
+          </button>
+          <button type="button" data-strategy="sashi" class="bet-strategy-btn shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition">
+            差し・番手逆転
+          </button>
+          <button type="button" data-strategy="mix" class="bet-strategy-btn shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition">
+            混戦・別線波乱
+          </button>
+        </div>
+      </div>
+
+      <!-- 買い方パターンカード一覧（フォーメーション・折り返し・ボックス・穴） -->
+      <div id="bet-patterns-grid" class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+        <!-- JSで動的生成 -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- モーダル：並び情報設定 -->
+  <div id="lineup-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <!-- モーダルヘッダー -->
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+        <h2 class="text-base font-black text-white flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+          並び情報（ライン構成）の設定
+        </h2>
+        <button id="btn-close-lineup" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+        </button>
+      </div>
+
+      <!-- モーダル本文 -->
+      <div class="p-4 overflow-y-auto flex flex-col gap-4">
+        <!-- 車立て＆プリセット -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+            <button type="button" data-count="7" class="count-btn px-3 py-1.5 rounded-lg text-xs font-bold transition">7車立て</button>
+            <button type="button" data-count="9" class="count-btn px-3 py-1.5 rounded-lg text-xs font-bold transition">9車立て</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[11px] text-slate-400">プリセット:</span>
+            <button type="button" data-preset="123 45 67" data-pcount="7" class="preset-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-200 border border-slate-700">7車・三分戦</button>
+            <button type="button" data-preset="123 456 7" data-pcount="7" class="preset-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-200 border border-slate-700">7車・二分戦+単</button>
+            <button type="button" data-preset="123 456 789" data-pcount="9" class="preset-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-200 border border-slate-700">9車・三分戦</button>
+            <button type="button" data-preset="12 34 56 78 9" data-pcount="9" class="preset-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-200 border border-slate-700">9車・細切れ</button>
+          </div>
+        </div>
+
+        <!-- テキスト一括入力 -->
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+          <label for="lineup-text-input" class="block text-xs font-bold text-slate-300 mb-1.5">
+            並びテキスト入力（スペースまたは「/」でライン区切り）
+          </label>
+          <div class="flex gap-2">
+            <input id="lineup-text-input" type="text" placeholder="例: 123 45 67 または 1-2-3 / 4-5 / 6-7" class="flex-1 rounded-xl bg-slate-900 border border-slate-700 focus:border-emerald-400 focus:outline-none px-3 py-2 text-sm font-bold text-white tracking-wider" />
+            <button id="btn-parse-text" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-emerald-400 border border-slate-700 shrink-0">
+              下に反映
+            </button>
+          </div>
+          <p id="lineup-error" class="hidden text-xs text-rose-400 mt-1.5 font-semibold"></p>
+        </div>
+
+        <!-- タップ式ラインビルダー -->
+        <div class="flex flex-col gap-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-300">タップで並びを組み立て</span>
+            <button id="btn-clear-builder" type="button" class="text-[11px] font-bold text-rose-400 hover:text-rose-300">すべてクリア</button>
+          </div>
+
+          <!-- 未配置の車番ボタン -->
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5">
+            <div class="text-[11px] text-slate-400 mb-1.5">車番をタップして選択中のラインに追加:</div>
+            <div id="builder-pool" class="flex flex-wrap gap-2"></div>
+          </div>
+
+          <!-- ラインスロット一覧 -->
+          <div id="builder-lines" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+        </div>
+
+        <!-- 選手名・脚質メモ（折りたたみ可能） -->
+        <details class="bg-slate-950/50 border border-slate-800 rounded-xl p-3">
+          <summary class="text-xs font-bold text-slate-300 cursor-pointer select-none">
+            選手名・脚質（逃/両/追）を設定する（任意）
+          </summary>
+          <div id="rider-details-editor" class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3"></div>
+        </details>
+      </div>
+
+      <!-- モーダルフッター -->
+      <div class="px-4 py-3 border-t border-slate-800 bg-slate-900/90 flex items-center justify-end gap-2">
+        <button id="btn-cancel-lineup" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs sm:text-sm font-bold text-slate-300 transition">
+          キャンセル
+        </button>
+        <button id="btn-apply-lineup" type="button" class="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-xs sm:text-sm font-black text-slate-950 transition shadow-lg shadow-emerald-500/20">
+          この並びでバンクに配置
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダル：使い方ガイド -->
+  <div id="help-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+        <h2 class="text-base font-black text-white">使い方のコツ</h2>
+        <button id="btn-close-help" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+        </button>
+      </div>
+      <div class="p-4 text-xs sm:text-sm text-slate-300 space-y-3 leading-relaxed">
+        <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+          <p class="font-bold text-emerald-400 mb-1">1. 並び情報を設定</p>
+          <p>右上の「並び設定」から7車/9車を選び、「123 45 67」のように入力するか車番タップでラインを組みます。</p>
+        </div>
+        <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+          <p class="font-bold text-cyan-400 mb-1">2. 画面タッチでラインや選手を動かす</p>
+          <p><strong class="text-white">ライン連動モード</strong>では、先頭選手を動かすとライン全員が追従、番手選手を動かすと番手以降が一緒に動くため<strong class="text-white">番手捲り</strong>が直感的に作れます。<br>先行選手の<strong class="text-white">失速・千切れ・イン突き</strong>は<strong class="text-white">個別移動モード</strong>や下部のワンタップボタンが便利です。</p>
+        </div>
+        <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+          <p class="font-bold text-amber-400 mb-1">3. シーンごとに展開を並べて再生</p>
+          <p>「初手 → 赤板 → 打鐘 → 最終HS → 最終BS → ゴール」のタブを切り替えながら隊列を動かします。未編集の次シーンを開くと前の配置を自動引き継ぎするので、最後に<strong class="text-white">「展開再生」</strong>で一連の流れを動画のように確認できます。</p>
+        </div>
+      </div>
+      <div class="px-4 py-3 border-t border-slate-800 flex justify-end">
+        <button id="btn-ok-help" type="button" class="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs sm:text-sm">
+          閉じる
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダル：予想履歴の保存・一覧 -->
+  <div id="history-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <!-- モーダルヘッダー -->
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+          <h2 class="text-base font-black text-white">展開予想の履歴</h2>
+          <span id="history-storage-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">準備中...</span>
+        </div>
+        <button id="btn-close-history" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+        </button>
+      </div>
+
+      <!-- モーダル本文 -->
+      <div class="p-4 overflow-y-auto flex flex-col gap-4">
+        <!-- 現在の展開を保存するフォーム -->
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 flex flex-col gap-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <label for="history-title-input" class="text-xs font-bold text-emerald-400">現在の展開を履歴に保存</label>
+            <span id="history-current-preview" class="text-[11px] text-slate-400 truncate"></span>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="history-title-input" type="text" maxlength="60" placeholder="レース名を入力（例: 大宮 11R S級決勝） ※空欄なら自動命名" class="flex-1 rounded-xl bg-slate-900 border border-slate-700 focus:border-emerald-400 focus:outline-none px-3 py-2 text-xs sm:text-sm text-white placeholder-slate-500" />
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="btn-overwrite-history" type="button" class="hidden px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-black text-xs sm:text-sm transition">
+                上書き保存
+              </button>
+              <button id="btn-save-new-history" type="button" class="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-black text-xs sm:text-sm transition shadow shadow-emerald-500/20">
+                新規保存
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 保存済み履歴一覧 -->
+        <div class="flex flex-col gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-xs font-bold text-slate-300">保存済みの履歴一覧</h3>
+            <input id="history-search-input" type="text" placeholder="レース名・並び・メモで絞り込み..." class="w-full sm:w-56 rounded-lg bg-slate-950 border border-slate-800 focus:border-cyan-400 focus:outline-none px-2.5 py-1.5 text-xs text-slate-200 placeholder-slate-500" />
+          </div>
+          <div id="history-list" class="flex flex-col gap-2.5">
+            <!-- JSで動的描画 -->
+          </div>
+        </div>
+      </div>
+
+      <!-- モーダルフッター -->
+      <div class="px-4 py-3 border-t border-slate-800 bg-slate-900/90 flex justify-end">
+        <button id="btn-done-history" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs sm:text-sm font-bold text-slate-200 transition">
+          閉じる
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast-container" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none"></div>
+
+  <script>
+    /**
+     * 競輪 展開シミュレーター メインロジック
+     * - 座標系はバンク内の正規化座標 (x: 0.0[左/先頭] ~ 1.0[右/後方], y: 0.0[上/外] ~ 1.0[下/内]) を使用
+     * - 画面リサイズ・スマホ回転にも強い完全レスポンシブ設計
+     * - クラウド同期＆端末保存（localStorage）による自動保存・展開履歴の保存・復元に対応
+     */
+    (function () {
+      'use strict';
+
+      // ==========================================
+      // 定数・カラー定義（競輪公式車番色準拠）
+      // ==========================================
+      const RIDER_COLORS = {
+        1: { bg: '#ffffff', text: '#0f172a', border: '#cbd5e1', name: '白' },
+        2: { bg: '#18181b', text: '#ffffff', border: '#71717a', name: '黒' },
+        3: { bg: '#dc2626', text: '#ffffff', border: '#fca5a5', name: '赤' },
+        4: { bg: '#2563eb', text: '#ffffff', border: '#93c5fd', name: '青' },
+        5: { bg: '#eab308', text: '#0f172a', border: '#fef08a', name: '黄' },
+        6: { bg: '#16a34a', text: '#ffffff', border: '#86efac', name: '緑' },
+        7: { bg: '#ea580c', text: '#ffffff', border: '#fdba74', name: '橙' },
+        8: { bg: '#ec4899', text: '#ffffff', border: '#f9a8d4', name: '桃' },
+        9: { bg: '#7c3aed', text: '#ffffff', border: '#c4b5FD', name: '紫' }
+      };
+
+      // ラインの視覚的カラー（接続線用）
+      const LINE_STROKE_COLORS = [
+        '#34d399', // エメラルド
+        '#38bdf8', // スカイ
+        '#fbbf24', // アンバー
+        '#f472b6', // ピンク
+        '#a78bfa'  // バイオレット
+      ];
+
+      // 展開フェーズ一覧
+      const PHASES = [
+        { id: 'start',   short: '① 初手',   title: '① 初手（周回）' },
+        { id: 'akaban',  short: '② 赤板',   title: '② 赤板（残り2周）' },
+        { id: 'jan',     short: '③ 打鐘',   title: '③ 打鐘（ジャン）' },
+        { id: 'hs',      short: '④ 最終HS', title: '④ 最終ホーム' },
+        { id: 'bs',      short: '⑤ 最終BS', title: '⑤ 最終バック' },
+        { id: 'goal',    short: '⑥ ゴール', title: '⑥ ゴール前' }
+      ];
+
+      // 選手に付けられる展開ステータス
+      const RIDER_STATUSES = {
+        normal: { label: '通常',   badge: '',     cls: '' },
+        lead:   { label: '先行',   badge: '先行', cls: 'bg-rose-500 text-white' },
+        makuri: { label: '捲り',   badge: '捲り', cls: 'bg-amber-400 text-slate-950' },
+        sashi:  { label: '差し',   badge: '差し', cls: 'bg-cyan-400 text-slate-950' },
+        fade:   { label: '失速',   badge: '失速', cls: 'bg-slate-600 text-slate-200' },
+        block:  { label: 'ブロック', badge: '牽制', cls: 'bg-purple-500 text-white' }
+      };
+
+      // ==========================================
+      // クラウドストレージ状態（自動保存・履歴管理）
+      // ==========================================
+      const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+      let firebaseConfig = null;
+      try {
+        if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+          firebaseConfig = typeof __firebase_config === 'string'
+            ? JSON.parse(__firebase_config)
+            : __firebase_config;
+        }
+      } catch (err) {
+        console.warn('Storage config parse skipped:', err);
+      }
+
+      let db = null;
+      let auth = null;
+      let fsModules = null;
+      let currentUser = null;
+      let cloudReady = false;
+      let historyUnsubscribe = null;
+      let draftSaveTimer = null;
+      let historyItems = [];
+      let pendingDeleteId = null;
+      let pendingDeleteTimer = null;
+      const LOCAL_DRAFT_KEY = 'keirin_sim_draft_v2';
+      const LOCAL_HISTORY_KEY = 'keirin_sim_history_v2';
+
+      // ==========================================
+      // アプリケーション状態
+      // ==========================================
+      let state = {
+        riderCount: 9,
+        lines: [[1, 2, 3], [4, 5, 6], [7, 8, 9]],
+        riderMeta: {}, // { [num]: { name: '', style: '' } }
+        currentPhaseIndex: 0,
+        moveMode: 'line', // 'line' | 'single'
+        selectedRider: 1,
+        memo: '',
+        betType: '3tan',       // '3tan' | '2tan' | '3puku'
+        betStrategy: 'auto',   // 'auto' | 'escape' | 'orikaeshi' | 'sashi' | 'mix'
+        activeHistoryId: null,
+        activeHistoryTitle: '',
+        // 各フェーズの配置と編集フラグ
+        // scenes[phaseId] = { edited: boolean, riders: { [num]: { x, y, status } } }
+        scenes: {}
+      };
+
+      // ドラッグ・アニメーション用ランタイム変数
+      let dragInfo = null;
+      let isAnimating = false;
+      let animFrameId = null;
+      let expandedBetCardIds = new Set();
+      let betRenderThrottleTimer = null;
+
+      // 並び設定モーダル用の一時編集状態
+      let modalDraft = {
+        riderCount: 9,
+        lines: [],
+        activeSlotIndex: 0,
+        riderMeta: {}
+      };
+
+      // ==========================================
+      // DOM参照
+      // ==========================================
+      const el = {
+        headerLineupSummary: document.getElementById('header-lineup-summary'),
+        phaseTabs: document.getElementById('phase-tabs'),
+        stagePhaseTitle: document.getElementById('stage-phase-title'),
+        bankStage: document.getElementById('bank-stage'),
+        ridersLayer: document.getElementById('riders-layer'),
+        lineLinksLayer: document.getElementById('line-links-layer'),
+        stageLineLegend: document.getElementById('stage-line-legend'),
+        modeLineBtn: document.getElementById('mode-line'),
+        modeSingleBtn: document.getElementById('mode-single'),
+        modeHelperText: document.getElementById('mode-helper-text'),
+        selectedRiderBar: document.getElementById('selected-rider-bar'),
+        liveOrderList: document.getElementById('live-order-list'),
+        raceMemo: document.getElementById('race-memo'),
+        btnCopyPrev: document.getElementById('btn-copy-prev'),
+        btnResetPhase: document.getElementById('btn-reset-phase'),
+        btnPlayAnim: document.getElementById('btn-play-anim'),
+        playIcon: document.getElementById('play-icon'),
+        playLabel: document.getElementById('play-label'),
+        btnCopyPrediction: document.getElementById('btn-copy-prediction'),
+        saveStatusLabel: document.getElementById('save-status-label'),
+        btnQuickSaveHistory: document.getElementById('btn-quick-save-history'),
+        // 自動買い目予想セクション
+        betSourceBadge: document.getElementById('bet-source-badge'),
+        btnJumpGoal: document.getElementById('btn-jump-goal'),
+        betDiagnosisText: document.getElementById('bet-diagnosis-text'),
+        betAutoTag: document.getElementById('bet-auto-tag'),
+        betPatternsGrid: document.getElementById('bet-patterns-grid'),
+        // 履歴モーダル類
+        btnOpenHistory: document.getElementById('btn-open-history'),
+        historyCountBadge: document.getElementById('history-count-badge'),
+        historyModal: document.getElementById('history-modal'),
+        btnCloseHistory: document.getElementById('btn-close-history'),
+        btnDoneHistory: document.getElementById('btn-done-history'),
+        historyStorageBadge: document.getElementById('history-storage-badge'),
+        historyCurrentPreview: document.getElementById('history-current-preview'),
+        historyTitleInput: document.getElementById('history-title-input'),
+        btnSaveNewHistory: document.getElementById('btn-save-new-history'),
+        btnOverwriteHistory: document.getElementById('btn-overwrite-history'),
+        historySearchInput: document.getElementById('history-search-input'),
+        historyList: document.getElementById('history-list'),
+        // モーダル類
+        lineupModal: document.getElementById('lineup-modal'),
+        btnOpenLineup: document.getElementById('btn-open-lineup'),
+        btnCloseLineup: document.getElementById('btn-close-lineup'),
+        btnCancelLineup: document.getElementById('btn-cancel-lineup'),
+        btnApplyLineup: document.getElementById('btn-apply-lineup'),
+        lineupTextInput: document.getElementById('lineup-text-input'),
+        btnParseText: document.getElementById('btn-parse-text'),
+        lineupError: document.getElementById('lineup-error'),
+        builderPool: document.getElementById('builder-pool'),
+        builderLines: document.getElementById('builder-lines'),
+        btnClearBuilder: document.getElementById('btn-clear-builder'),
+        riderDetailsEditor: document.getElementById('rider-details-editor'),
+        helpModal: document.getElementById('help-modal'),
+        btnOpenHelp: document.getElementById('btn-open-help'),
+        btnCloseHelp: document.getElementById('btn-close-help'),
+        btnOkHelp: document.getElementById('btn-ok-help'),
+        toastContainer: document.getElementById('toast-container')
+      };
+
+      // ==========================================
+      // ゴール展開分析 ＆ 自動買い目予想エンジン
+      // ==========================================
+
+      /**
+       * 買い目算出に使うシーンを取得
+       * ⑥ゴールが編集済みなら常に⑥ゴールを参照。未編集なら現在表示中のシーンを参照。
+       */
+      function getBetTargetSceneInfo() {
+        const goalIdx = PHASES.length - 1;
+        const goalPhase = PHASES[goalIdx];
+        const goalScene = state.scenes[goalPhase.id];
+        if (goalScene && goalScene.edited) {
+          return {
+            phase: goalPhase,
+            phaseIndex: goalIdx,
+            ridersMap: goalScene.riders,
+            isGoalEdited: true
+          };
+        }
+        const currPhase = PHASES[state.currentPhaseIndex] || PHASES[0];
+        const currScene = state.scenes[currPhase.id];
+        return {
+          phase: currPhase,
+          phaseIndex: state.currentPhaseIndex,
+          ridersMap: currScene ? currScene.riders : {},
+          isGoalEdited: false
+        };
+      }
+
+      /**
+       * 重複を除外した配列を生成
+       */
+      function uniqueNums(arr) {
+        const res = [];
+        const seen = new Set();
+        for (const n of arr) {
+          if (typeof n === 'number' && !seen.has(n)) {
+            seen.add(n);
+            res.push(n);
+          }
+        }
+        return res;
+      }
+
+      /**
+       * 3連単フォーメーションを全組み合わせ展開（重複除外）
+       */
+      function expand3TanFormation(first, second, third) {
+        const fList = uniqueNums(first);
+        const sList = uniqueNums(second);
+        const tList = uniqueNums(third);
+        const combos = [];
+        const seen = new Set();
+        for (const a of fList) {
+          for (const b of sList) {
+            if (a === b) continue;
+            for (const c of tList) {
+              if (c === a || c === b) continue;
+              const key = `${a}-${b}-${c}`;
+              if (!seen.has(key)) {
+                seen.add(key);
+                combos.push(key);
+              }
+            }
+          }
+        }
+        return combos;
+      }
+
+      /**
+       * 2車単フォーメーションを展開（重複除外）
+       */
+      function expand2TanFormation(first, second) {
+        const fList = uniqueNums(first);
+        const sList = uniqueNums(second);
+        const combos = [];
+        const seen = new Set();
+        for (const a of fList) {
+          for (const b of sList) {
+            if (a === b) continue;
+            const key = `${a}-${b}`;
+            if (!seen.has(key)) {
+              seen.add(key);
+              combos.push(key);
+            }
+          }
+        }
+        return combos;
+      }
+
+      /**
+       * 3連複フォーメーションを展開（昇順ソートで重複除外）
+       */
+      function expand3PukuFormation(first, second, third) {
+        const fList = uniqueNums(first);
+        const sList = uniqueNums(second);
+        const tList = uniqueNums(third);
+        const combos = [];
+        const seen = new Set();
+        for (const a of fList) {
+          for (const b of sList) {
+            if (a === b) continue;
+            for (const c of tList) {
+              if (c === a || c === b) continue;
+              const sorted = [a, b, c].sort((x, y) => x - y);
+              const key = `${sorted[0]}=${sorted[1]}=${sorted[2]}`;
+              if (!seen.has(key)) {
+                seen.add(key);
+                combos.push(key);
+              }
+            }
+          }
+        }
+        return combos;
+      }
+
+      /**
+       * ゴール位置・ライン構成・ステータス・脚質から展開特性を分析
+       */
+      function analyzeGoalDeployment(ridersMap) {
+        const ranked = [];
+        for (let num = 1; num <= state.riderCount; num++) {
+          const r = ridersMap[num];
+          if (!r) continue;
+          const lineInfo = findRiderLineInfo(num);
+          const meta = state.riderMeta[num] || {};
+          ranked.push({
+            num,
+            x: r.x,
+            y: r.y,
+            status: r.status || 'normal',
+            lineIndex: lineInfo.lineIndex,
+            indexInLine: lineInfo.indexInLine,
+            lineLength: lineInfo.line.length,
+            lineMembers: lineInfo.line,
+            style: meta.style || '',
+            name: meta.name || ''
+          });
+        }
+        // X座標昇順（左が先頭）、同Xはイン優先（Y大きい方）
+        ranked.sort((a, b) => (a.x - b.x) || (b.y - a.y));
+
+        const r1 = ranked[0];
+        const r2 = ranked[1];
+        const r3 = ranked[2];
+        const r4 = ranked[3];
+        const r5 = ranked[4];
+
+        if (!r1 || !r2 || !r3) {
+          return { ranked, valid: false };
+        }
+
+        const gap12 = r2.x - r1.x;
+        const gap23 = r3.x - r2.x;
+        const gap13 = r3.x - r1.x;
+        const sameLine12 = r1.lineIndex !== -1 && r1.lineIndex === r2.lineIndex;
+        const sameLine123 = sameLine12 && r2.lineIndex === r3.lineIndex;
+
+        // 1着・2着の脚質・ステータス判定
+        const r1IsLeader = r1.status === 'lead' || r1.status === 'makuri' || (r1.indexInLine === 0 && r1.lineLength > 1) || r1.style === '逃';
+        const r2IsFollower = r2.status === 'sashi' || (sameLine12 && r2.indexInLine > r1.indexInLine) || r2.style === '追';
+        const r1IsSashi = r1.status === 'sashi' || (sameLine12 && r1.indexInLine > r2.indexInLine) || r1.style === '追';
+        const r2IsLeader = r2.status === 'lead' || r2.status === 'makuri' || (sameLine12 && r2.indexInLine < r1.indexInLine) || r2.style === '逃';
+
+        // 失速・ブロックなどのマイナス要因チェック
+        const r1Fading = r1.status === 'fade';
+        const r2Fading = r2.status === 'fade';
+        const r1ClearLead = gap12 >= 0.095 && !r1Fading && r2.status !== 'sashi';
+        const close12 = gap12 <= 0.075;
+        const closeTop3 = gap13 <= 0.135;
+
+        // 自動シナリオ判定
+        let detectedStrategy = 'orikaeshi';
+        let diagnosis = '';
+        let badgeLabel = '';
+
+        if (r1Fading) {
+          detectedStrategy = 'sashi';
+          badgeLabel = '先行失速・差し逆転';
+          diagnosis = `${r1.num}番に失速気配あり。${r2.num}番の差し・逆転を軸に、${r1.num}番の粘り込みとの折り返しや別線突っ込みを警戒。`;
+        } else if (closeTop3 && !sameLine12) {
+          detectedStrategy = 'mix';
+          badgeLabel = 'ゴール前混戦・別線勝負';
+          diagnosis = `上位3車（${r1.num}・${r2.num}・${r3.num}番）が別線で接戦。ボックス買いや手広い折り返しフォーメーションが有効。`;
+        } else if (sameLine12 && r1IsSashi && r2IsLeader) {
+          detectedStrategy = close12 ? 'orikaeshi' : 'sashi';
+          badgeLabel = close12 ? '番手差し⇔逃げ残り折り返し' : '番手差し決着';
+          diagnosis = close12
+            ? `${r1.num}番の番手差しと${r2.num}番の逃げ・捲り残りが微差。${r1.num}=${r2.num}のスジ折り返し本線！`
+            : `${r1.num}番の差し切り濃厚。${r2.num}番残りとのスジ決着を軸に、念のため逃げ残り折り返しもケア。`;
+        } else if (sameLine12 && r1IsLeader && r2IsFollower) {
+          if (r1ClearLead && r2.status !== 'sashi') {
+            detectedStrategy = 'escape';
+            badgeLabel = '逃げ・捲り押し切り優勢';
+            diagnosis = `${r1.num}番が後続に差をつけて押し切り濃厚。${r1.num}番頭固定を本線に、番手${r2.num}番の差し返し折り返しを保険に。`;
+          } else {
+            detectedStrategy = 'orikaeshi';
+            badgeLabel = '逃げ切り⇔番手差し折り返し';
+            diagnosis = `${r1.num}-${r2.num}のラインワンツー態勢で差が僅か。${r1.num}番の逃げ残りと${r2.num}番のゴール前差し（${r1.num}=${r2.num}）両面が狙い目！`;
+          }
+        } else if (r1ClearLead) {
+          detectedStrategy = 'escape';
+          badgeLabel = '単騎/別線 押し切り優勢';
+          diagnosis = `${r1.num}番が抜け出し頭濃厚。2着以下は${r2.num}・${r3.num}${r4 ? '・' + r4.num : ''}番の争いをフォーメーションでカバー。`;
+        } else {
+          detectedStrategy = 'orikaeshi';
+          badgeLabel = '上位接戦・折り返し推奨';
+          diagnosis = `${r1.num}番と${r2.num}番のゴール前接戦。着順入れ替わり（${r1.num}=${r2.num}）の折り返しと3着ヒモ流しで手堅く。`;
+        }
+
+        // 3着以降のヒモ候補（失速選手は評価を下げつつ、同ライン3番手や別線上位を優先）
+        const activeCandidates = ranked.filter(r => r.status !== 'fade').map(r => r.num);
+        const allOrderNums = ranked.map(r => r.num);
+        // ヒモ候補リスト（失速していない上位を優先しつつ不足分を補完）
+        const himoPool = uniqueNums([...activeCandidates, ...allOrderNums]);
+
+        // 別線の筆頭選手（スジ違い・穴候補）
+        const altLineLeader = ranked.find(r => r.lineIndex !== r1.lineIndex && r.status !== 'fade')
+          || ranked.find(r => r.lineIndex !== r1.lineIndex)
+          || r3;
+
+        // ライン仲間（r1の番手・3番手）
+        const sameLineOthers = ranked
+          .filter(r => r.lineIndex === r1.lineIndex && r.num !== r1.num && r.status !== 'fade')
+          .map(r => r.num);
+
+        return {
+          valid: true,
+          ranked,
+          r1, r2, r3, r4, r5,
+          gap12, gap23, gap13,
+          sameLine12, sameLine123,
+          r1Fading, r2Fading,
+          detectedStrategy,
+          diagnosis,
+          badgeLabel,
+          himoPool,
+          altLineLeader,
+          sameLineOthers
+        };
+      }
+
+      /**
+       * 分析結果と選択戦略・券種から具体的な買い方パターン配列を構築
+       */
+      function generateBettingPatterns(analysis, userStrategy, betType) {
+        if (!analysis.valid) return [];
+
+        const effectiveStrategy = userStrategy === 'auto' ? analysis.detectedStrategy : userStrategy;
+        const { r1, r2, r3, r4, r5, himoPool, sameLine12, altLineLeader } = analysis;
+
+        const top3 = himoPool.slice(0, 3);
+        const top4 = himoPool.slice(0, 4);
+        const top5 = himoPool.slice(0, Math.min(5, state.riderCount));
+        const thirdCandidates = uniqueNums([r3.num, r4?.num, r5?.num, ...top5]).slice(0, 5);
+        const secondPlus = uniqueNums([r2.num, r3.num, r4?.num]).slice(0, 3);
+
+        // ヘルパー：パターンオブジェクト組み立て
+        function makePattern({ id, tag, tagCls, title, subtitle, formLabel, first, second, third, mode }) {
+          let combos = [];
+          let formulaText = formLabel;
+
+          if (betType === '3tan') {
+            if (mode === 'box') {
+              combos = expand3TanFormation(first, first, first);
+              formulaText = `${first.join('・')} BOX`;
+            } else {
+              combos = expand3TanFormation(first, second, third);
+              formulaText = formulaText || `${first.join(',')} - ${second.join(',')} - ${third.join(',')}`;
+            }
+          } else if (betType === '2tan') {
+            if (mode === 'box') {
+              combos = expand2TanFormation(first, first);
+              formulaText = `${first.join('・')} BOX`;
+            } else {
+              combos = expand2TanFormation(first, second);
+              formulaText = `${first.join(',')} - ${second.join(',')}`;
+            }
+          } else {
+            // 3連複
+            if (mode === 'box') {
+              combos = expand3PukuFormation(first, first, first);
+              formulaText = `${first.join('・')} BOX`;
+            } else {
+              combos = expand3PukuFormation(first, second, third);
+              formulaText = `${first.join(',')} = ${second.join(',')} = ${third.join(',')}`;
+            }
+          }
+
+          return {
+            id,
+            tag,
+            tagCls,
+            title,
+            subtitle,
+            formulaText,
+            combos,
+            count: combos.length,
+            first,
+            second,
+            third,
+            mode: mode || 'formation'
+          };
+        }
+
+        const patterns = [];
+
+        // 1. 本線フォーメーション（戦略に応じて逃げ切り / 逃げ⇔差し折り返し / 差し逆転 / 混戦を切り替え）
+        if (effectiveStrategy === 'escape') {
+          patterns.push(makePattern({
+            id: 'main_escape',
+            tag: '◎ 本線フォーメーション',
+            tagCls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+            title: `${r1.num}番 逃げ・捲り切り頭固定`,
+            subtitle: `${r1.num}番の押し切りを信頼し、2着は${r2.num}${r3 ? '・' + r3.num : ''}番中心、3着を手広く流す王道フォーメーション。`,
+            first: [r1.num],
+            second: uniqueNums([r2.num, r3.num]),
+            third: uniqueNums([r2.num, r3.num, r4?.num, r5?.num])
+          }));
+
+          patterns.push(makePattern({
+            id: 'sub_orikaeshi',
+            tag: '○ 差し返し折り返し',
+            tagCls: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40',
+            title: `${r1.num}=${r2.num} 逃げ⇔差し折り返し`,
+            subtitle: sameLine12
+              ? `番手${r2.num}番がゴール前で交わす差し目も押さえるスジ折り返し。`
+              : `${r2.num}番が最後に差し切る逆転パターンも織り込んだ折り返し。`,
+            formLabel: `${r1.num}=${r2.num} - ${uniqueNums([r3.num, r4?.num, r5?.num]).join(',')}`,
+            first: [r1.num, r2.num],
+            second: [r1.num, r2.num],
+            third: uniqueNums([r3.num, r4?.num, r5?.num])
+          }));
+        } else if (effectiveStrategy === 'sashi') {
+          patterns.push(makePattern({
+            id: 'main_sashi',
+            tag: '◎ 本線フォーメーション',
+            tagCls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+            title: `${r2.num}番 差し・番手逆転軸`,
+            subtitle: `${r1.num}番のタレ・差し交わしを想定し、${r2.num}番頭を軸に${r1.num}番残りや別線突っ込みを組み合わせ。`,
+            first: [r2.num],
+            second: uniqueNums([r1.num, r3.num, r4?.num]),
+            third: uniqueNums([r1.num, r3.num, r4?.num, r5?.num])
+          }));
+
+          patterns.push(makePattern({
+            id: 'sub_orikaeshi_sashi',
+            tag: '○ 逃げ残り折り返し',
+            tagCls: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40',
+            title: `${r2.num}=${r1.num} 差し⇔逃げ残り折り返し`,
+            subtitle: `${r1.num}番がそのまま押し切った場合もカバーする両面折り返し。`,
+            formLabel: `${r2.num}=${r1.num} - ${uniqueNums([r3.num, r4?.num, r5?.num]).join(',')}`,
+            first: [r2.num, r1.num],
+            second: [r2.num, r1.num],
+            third: uniqueNums([r3.num, r4?.num, r5?.num])
+          }));
+        } else if (effectiveStrategy === 'mix') {
+          patterns.push(makePattern({
+            id: 'main_mix_form',
+            tag: '◎ 本線フォーメーション',
+            tagCls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+            title: `上位3車（${top3.join('・')}）軸フォーメーション`,
+            subtitle: `ゴール前接戦につき、1〜2着を上位3車で折り返し3着に4・5番手まで含めるバランス型。`,
+            first: top3,
+            second: top3,
+            third: top5
+          }));
+
+          patterns.push(makePattern({
+            id: 'sub_orikaeshi_mix',
+            tag: '○ 絞り折り返し',
+            tagCls: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40',
+            title: `${r1.num}=${r2.num} 上位2車折り返し流し`,
+            subtitle: `点数を抑えつつ、1・2番手の逃げ⇔差し入れ替わりだけ確実に拾う買い方。`,
+            formLabel: `${r1.num}=${r2.num} - ${uniqueNums([r3.num, r4?.num, r5?.num]).join(',')}`,
+            first: [r1.num, r2.num],
+            second: [r1.num, r2.num],
+            third: uniqueNums([r3.num, r4?.num, r5?.num])
+          }));
+        } else {
+          // デフォルト：逃げ⇔差し折り返し本線
+          patterns.push(makePattern({
+            id: 'main_orikaeshi',
+            tag: '◎ 本線・折り返し',
+            tagCls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+            title: `${r1.num}=${r2.num} 逃げ⇔差し折り返し`,
+            subtitle: sameLine12
+              ? `ラインワンツー決着の「先行残り(${r1.num}-${r2.num})」と「番手差し(${r2.num}-${r1.num})」両面フォーメーション。`
+              : `ゴール前接戦の${r1.num}番・${r2.num}番を折り返し、3着に${uniqueNums([r3.num, r4?.num, r5?.num]).join('・')}番を流す本線。`,
+            formLabel: `${r1.num}=${r2.num} - ${uniqueNums([r3.num, r4?.num, r5?.num]).join(',')}`,
+            first: [r1.num, r2.num],
+            second: [r1.num, r2.num],
+            third: uniqueNums([r3.num, r4?.num, r5?.num])
+          }));
+
+          patterns.push(makePattern({
+            id: 'sub_wide_form',
+            tag: '○ 2着ズラし・スジ違いケア',
+            tagCls: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40',
+            title: `${r1.num},${r2.num} - ${secondPlus.join(',')} フォーメーション`,
+            subtitle: `2着に別線や3番手（${r3.num}${r4 ? '・' + r4.num : ''}番）が割って入る「ズブズブ・スジ違い」までカバー。`,
+            first: [r1.num, r2.num],
+            second: uniqueNums([r1.num, r2.num, r3.num]),
+            third: uniqueNums([r1.num, r2.num, r3.num, r4?.num, r5?.num])
+          }));
+        }
+
+        // 3. ボックス買いパターン（上位3車 or 4車BOX）
+        const boxNums = (effectiveStrategy === 'mix' || betType === '3puku' || betType === '2tan')
+          ? top4
+          : top3;
+        patterns.push(makePattern({
+          id: 'box_top',
+          tag: '△ ボックス買い',
+          tagCls: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+          title: `上位${boxNums.length}車ボックス（着順不問）`,
+          subtitle: `逃げ・差し・捲りの順番が読み切れない時に、ゴール上位${boxNums.length}車（${boxNums.join('・')}番）のどの組み合わせでも的中。`,
+          first: boxNums,
+          second: boxNums,
+          third: boxNums,
+          mode: 'box'
+        }));
+
+        // 4. 穴・裏目・別線突き抜けパターン
+        const darkHorse = altLineLeader && altLineLeader.num !== r1.num
+          ? altLineLeader.num
+          : r3.num;
+        const darkFirst = uniqueNums([darkHorse, r3.num]).slice(0, 2);
+        const darkSecond = uniqueNums([r1.num, r2.num, r3.num, r4?.num]);
+        patterns.push(makePattern({
+          id: 'upset_alt',
+          tag: '★ 穴・別線 / 失速ケア',
+          tagCls: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+          title: `別線・3番手（${darkFirst.join('・')}番）の突き抜け`,
+          subtitle: `先行ラインがもがき合い・失速した隙を突いて${darkFirst.join('・')}番が捲り・中割り強襲する高配当パターン。`,
+          first: darkFirst,
+          second: darkSecond,
+          third: uniqueNums([...darkSecond, r5?.num])
+        }));
+
+        return patterns.filter(p => p.count > 0);
+      }
+
+      /**
+       * テキストをクリップボードへコピーする共通ヘルパー
+       */
+      function copyTextWithFallback(text, successMsg) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          const ok = document.execCommand('copy');
+          document.body.removeChild(ta);
+          if (ok) {
+            showToast(successMsg || 'コピーしました');
+          } else {
+            showToast('コピーに失敗しました', 'error');
+          }
+        } catch (_) {
+          showToast('コピーに失敗しました', 'error');
+        }
+      }
+
+      /**
+       * 自動買い目予想セクション全体を描画
+       */
+      function renderBettingSection() {
+        if (!el.betPatternsGrid) return;
+
+        const targetInfo = getBetTargetSceneInfo();
+        const betType = state.betType || '3tan';
+        const betStrategy = state.betStrategy || 'auto';
+
+        // 参照シーンバッジ更新
+        if (targetInfo.isGoalEdited) {
+          el.betSourceBadge.textContent = '⑥ ゴール位置から算出中';
+          el.betSourceBadge.className = 'text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/35';
+          el.btnJumpGoal.classList.add('hidden');
+        } else {
+          el.betSourceBadge.textContent = `${targetInfo.phase.short}の位置でプレビュー中`;
+          el.betSourceBadge.className = 'text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30';
+          el.btnJumpGoal.classList.toggle('hidden', state.currentPhaseIndex === PHASES.length - 1);
+        }
+
+        // 券種ボタンのハイライト更新
+        document.querySelectorAll('.bet-type-btn').forEach(btn => {
+          const isAct = btn.dataset.bettype === betType;
+          btn.className = `bet-type-btn px-2.5 py-1 rounded-lg text-xs font-bold transition ${
+            isAct ? 'bg-amber-400 text-slate-950 shadow' : 'text-slate-400 hover:text-white'
+          }`;
+        });
+
+        // 戦略ボタンのハイライト更新
+        document.querySelectorAll('.bet-strategy-btn').forEach(btn => {
+          const isAct = btn.dataset.strategy === betStrategy;
+          btn.className = `bet-strategy-btn shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+            isAct
+              ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow'
+              : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
+          }`;
+        });
+
+        const analysis = analyzeGoalDeployment(targetInfo.ridersMap);
+        if (!analysis.valid) {
+          el.betDiagnosisText.textContent = '選手が3車以上配置されると買い目を自動生成します。';
+          el.betPatternsGrid.innerHTML = '';
+          return;
+        }
+
+        el.betDiagnosisText.textContent = analysis.diagnosis;
+        el.betAutoTag.textContent = analysis.badgeLabel;
+
+        const patterns = generateBettingPatterns(analysis, betStrategy, betType);
+        const betTypeLabel = betType === '3tan' ? '3連単' : (betType === '2tan' ? '2車単' : '3連複');
+
+        el.betPatternsGrid.innerHTML = '';
+        patterns.forEach(pat => {
+          const isExpanded = expandedBetCardIds.has(pat.id);
+          const card = document.createElement('div');
+          card.className = 'bg-slate-950/80 border border-slate-800 hover:border-slate-700 rounded-xl p-3 flex flex-col gap-2.5 transition';
+
+          // カードヘッダー（おすすめタグ＋点数）
+          const header = document.createElement('div');
+          header.className = 'flex items-center justify-between gap-2';
+          header.innerHTML = `
+            <span class="text-[10px] font-black px-2 py-0.5 rounded-full border ${pat.tagCls}">${pat.tag}</span>
+            <span class="text-xs font-black text-amber-300 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded-lg">${betTypeLabel} ${pat.count}点</span>
+          `;
+          card.appendChild(header);
+
+          // タイトル・解説
+          const bodyInfo = document.createElement('div');
+          bodyInfo.innerHTML = `
+            <div class="text-xs sm:text-sm font-black text-white">${escapeHtml(pat.title)}</div>
+            <p class="text-[11px] text-slate-400 mt-0.5 leading-relaxed">${escapeHtml(pat.subtitle)}</p>
+          `;
+          card.appendChild(bodyInfo);
+
+          // フォーメーション / ボックス視覚表示（車番カラーバッジ）
+          const visualBox = document.createElement('div');
+          visualBox.className = 'bg-slate-900/90 border border-slate-800 rounded-lg p-2 flex flex-col gap-1.5';
+
+          const renderNumBadges = (nums) => {
+            return nums.map(n => {
+              const c = RIDER_COLORS[n] || RIDER_COLORS[1];
+              return `<span class="w-5 h-5 rounded-full inline-flex items-center justify-center text-[11px] font-black border" style="background:${c.bg};color:${c.text};border-color:${c.border}">${n}</span>`;
+            }).join('');
+          };
+
+          if (pat.mode === 'box') {
+            visualBox.innerHTML = `
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[10px] font-bold text-amber-300 w-10 shrink-0">BOX</span>
+                <div class="flex items-center gap-1 flex-wrap">${renderNumBadges(pat.first)}</div>
+              </div>
+            `;
+          } else if (betType === '2tan') {
+            visualBox.innerHTML = `
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[10px] font-bold text-slate-400 w-8 shrink-0">1着</span>
+                <div class="flex items-center gap-1 flex-wrap">${renderNumBadges(pat.first)}</div>
+              </div>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[10px] font-bold text-slate-400 w-8 shrink-0">2着</span>
+                <div class="flex items-center gap-1 flex-wrap">${renderNumBadges(pat.second)}</div>
+              </div>
+            `;
+          } else {
+            const labels = betType === '3puku' ? ['軸1', '軸2', '相手'] : ['1着', '2着', '3着'];
+            visualBox.innerHTML = `
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[10px] font-bold text-slate-400 w-8 shrink-0">${labels[0]}</span>
+                <div class="flex items-center gap-1 flex-wrap">${renderNumBadges(pat.first)}</div>
+              </div>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[10px] font-bold text-slate-400 w-8 shrink-0">${labels[1]}</span>
+                <div class="flex items-center gap-1 flex-wrap">${renderNumBadges(pat.second)}</div>
+              </div>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[10px] font-bold text-slate-400 w-8 shrink-0">${labels[2]}</span>
+                <div class="flex items-center gap-1 flex-wrap">${renderNumBadges(pat.third)}</div>
+              </div>
+            `;
+          }
+          card.appendChild(visualBox);
+
+          // 展開された買い目チップ一覧（初期は先頭6点プレビュー、トグルで全点表示）
+          const previewLimit = isExpanded ? pat.combos.length : 8;
+          const shownCombos = pat.combos.slice(0, previewLimit);
+          const comboWrap = document.createElement('div');
+          comboWrap.className = 'flex flex-wrap gap-1';
+          shownCombos.forEach(cStr => {
+            const chip = document.createElement('span');
+            chip.className = 'px-1.5 py-0.5 rounded bg-slate-800/90 border border-slate-700 text-[11px] font-bold text-slate-200 font-mono';
+            chip.textContent = cStr;
+            comboWrap.appendChild(chip);
+          });
+          if (!isExpanded && pat.combos.length > previewLimit) {
+            const moreBtn = document.createElement('button');
+            moreBtn.type = 'button';
+            moreBtn.className = 'px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-cyan-300 border border-slate-700';
+            moreBtn.textContent = `+他${pat.combos.length - previewLimit}点を見る`;
+            moreBtn.addEventListener('click', () => {
+              expandedBetCardIds.add(pat.id);
+              renderBettingSection();
+            });
+            comboWrap.appendChild(moreBtn);
+          } else if (isExpanded && pat.combos.length > 8) {
+            const closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.className = 'px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-400 border border-slate-700';
+            closeBtn.textContent = '折りたたむ';
+            closeBtn.addEventListener('click', () => {
+              expandedBetCardIds.delete(pat.id);
+              renderBettingSection();
+            });
+            comboWrap.appendChild(closeBtn);
+          }
+          card.appendChild(comboWrap);
+
+          // フッター操作ボタン（コピー・メモに追記）
+          const footer = document.createElement('div');
+          footer.className = 'flex items-center justify-end gap-1.5 pt-1 border-t border-slate-800/80 mt-auto';
+
+          const btnAddMemo = document.createElement('button');
+          btnAddMemo.type = 'button';
+          btnAddMemo.className = 'px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-[11px] font-bold text-emerald-300 border border-slate-700 transition';
+          btnAddMemo.textContent = 'メモに追記';
+          btnAddMemo.addEventListener('click', () => {
+            const line = `【${betTypeLabel} ${pat.count}点】${pat.formulaText} (${pat.combos.join(', ')})`;
+            const currentMemo = (el.raceMemo.value || '').trim();
+            el.raceMemo.value = currentMemo ? `${currentMemo}\n${line}` : line;
+            state.memo = el.raceMemo.value;
+            saveStateToStorage();
+            showToast('買い目を展開メモに追記しました');
+          });
+
+          const btnCopy = document.createElement('button');
+          btnCopy.type = 'button';
+          btnCopy.className = 'px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 active:scale-95 text-[11px] font-bold text-cyan-300 border border-cyan-500/35 transition';
+          btnCopy.textContent = '買い目コピー';
+          btnCopy.addEventListener('click', () => {
+            const copyText = `【競輪買い目予想 / ${betTypeLabel} ${pat.count}点】\n並び: ${formatLinesText(state.lines)}\nパターン: ${pat.title} (${pat.formulaText})\n買い目: ${pat.combos.join(', ')}`;
+            copyTextWithFallback(copyText, `${pat.title}（${pat.count}点）をコピーしました`);
+          });
+
+          footer.appendChild(btnAddMemo);
+          footer.appendChild(btnCopy);
+          card.appendChild(footer);
+
+          el.betPatternsGrid.appendChild(card);
+        });
+      }
+
+      /**
+       * ドラッグ中の高頻度描画を抑制しつつ買い目をリアルタイム更新
+       */
+      function scheduleBettingSectionRender() {
+        if (betRenderThrottleTimer) return;
+        betRenderThrottleTimer = setTimeout(() => {
+          betRenderThrottleTimer = null;
+          renderBettingSection();
+        }, 120);
+      }
+
+      /**
+       * 数値を指定範囲 [min, max] に収める共通ユーティリティ
+       */
+      function clamp(val, min, max) {
+        return Math.min(Math.max(val, min), max);
+      }
+
+      /**
+       * バンクステージの実測サイズとトークン直径を取得
+       */
+      function getStageMetrics() {
+        const rect = el.bankStage ? el.bankStage.getBoundingClientRect() : null;
+        const width = (rect && rect.width > 100) ? rect.width : Math.min(window.innerWidth || 390, 960);
+        const height = (rect && rect.height > 100) ? rect.height : 340;
+        const sampleToken = el.ridersLayer ? el.ridersLayer.querySelector('.rider-token') : null;
+        const tokenDiameter = (sampleToken && sampleToken.offsetWidth > 20)
+          ? sampleToken.offsetWidth
+          : (width < 640 ? 32 : (width < 768 ? 44 : 48));
+        return { width, height, tokenDiameter };
+      }
+
+      /**
+       * 選手同士の丸かぶりを防ぐ衝突回避（反発）ソルバー
+       * - ステージの実ピクセル比率を使って真円距離で判定し、下の番号が完全に隠れるのを防止
+       * - pinnedSet（ドラッグ中の選手群）は優先的に位置を保持し、他の選手が自然に避ける
+       * - 壁際で逃げ場がない場合は相互に少しずつ譲り合って丸かぶりをゼロにする
+       */
+      function resolveRiderOverlaps(ridersMap, pinnedSet = new Set(), customMetrics = null) {
+        if (!ridersMap) return;
+        const metrics = customMetrics || getStageMetrics();
+        const { width, height, tokenDiameter } = metrics;
+
+        const minX = 0.045, maxX = 0.955;
+        const minY = 0.16,  maxY = 0.82;
+
+        // トークン同士が丸かぶりせず番号をしっかり押せる最小中心間距離（直径の約1.02倍）
+        const minDistPx = tokenDiameter * 1.02;
+        const nums = [];
+        for (let n = 1; n <= state.riderCount; n++) {
+          if (ridersMap[n]) nums.push(n);
+        }
+        if (nums.length < 2) return;
+
+        const maxIterations = 16;
+        for (let iter = 0; iter < maxIterations; iter++) {
+          let movedAny = false;
+
+          for (let i = 0; i < nums.length; i++) {
+            for (let j = i + 1; j < nums.length; j++) {
+              const numA = nums[i];
+              const numB = nums[j];
+              const rA = ridersMap[numA];
+              const rB = ridersMap[numB];
+
+              let dxPx = (rB.x - rA.x) * width;
+              let dyPx = (rB.y - rA.y) * height;
+              let distPx = Math.hypot(dxPx, dyPx);
+
+              if (distPx >= minDistPx) continue;
+              movedAny = true;
+
+              // 完全一致している場合は競輪の並走らしく上下（イン・アウト）方向へ逃がす
+              let nx, ny;
+              if (distPx < 0.01) {
+                nx = 0.15 * ((numB - numA) % 2 === 0 ? 1 : -1);
+                ny = (numB > numA ? -1 : 1);
+                const len = Math.hypot(nx, ny);
+                nx /= len;
+                ny /= len;
+              } else {
+                nx = dxPx / distPx;
+                ny = dyPx / distPx;
+              }
+
+              const overlapPx = (minDistPx - distPx) + 0.6;
+              const aPinned = pinnedSet.has(numA);
+              const bPinned = pinnedSet.has(numB);
+
+              // ドラッグ中グループを優先しつつ、終盤イテレーションでは壁際での丸かぶり防止のため相互調整
+              let weightA = 0.5;
+              let weightB = 0.5;
+              if (aPinned && !bPinned) {
+                weightA = iter >= 10 ? 0.25 : 0.0;
+                weightB = 1.0 - weightA;
+              } else if (!aPinned && bPinned) {
+                weightB = iter >= 10 ? 0.25 : 0.0;
+                weightA = 1.0 - weightB;
+              }
+
+              const shiftAx = -(nx * overlapPx * weightA) / width;
+              const shiftAy = -(ny * overlapPx * weightA) / height;
+              const shiftBx = (nx * overlapPx * weightB) / width;
+              const shiftBy = (ny * overlapPx * weightB) / height;
+
+              rA.x = clamp(rA.x + shiftAx, minX, maxX);
+              rA.y = clamp(rA.y + shiftAy, minY, maxY);
+              rB.x = clamp(rB.x + shiftBx, minX, maxX);
+              rB.y = clamp(rB.y + shiftBy, minY, maxY);
+            }
+          }
+
+          if (!movedAny) break;
+        }
+      }
+
+      /**
+       * トースト通知を表示
+       */
+      function showToast(message, type = 'info') {
+        if (!el.toastContainer) return;
+        const toast = document.createElement('div');
+        const toneCls = type === 'error'
+          ? 'bg-rose-600 text-white border-rose-400/50'
+          : 'bg-slate-900/95 text-slate-100 border-cyan-400/40';
+        toast.className = `toast-enter px-4 py-2 rounded-xl border text-xs sm:text-sm font-bold shadow-2xl whitespace-nowrap max-w-[90vw] truncate ${toneCls}`;
+        toast.textContent = message;
+        el.toastContainer.innerHTML = '';
+        el.toastContainer.appendChild(toast);
+        setTimeout(() => {
+          if (toast.parentNode) toast.remove();
+        }, 2600);
+      }
+
+      /**
+       * 並び配列を人間向けの文字列に変換（例: "1-2-3 / 4-5 / 6-7"）
+       */
+      function formatLinesText(lines) {
+        if (!Array.isArray(lines) || lines.length === 0) return '-';
+        return lines.filter(l => Array.isArray(l) && l.length > 0).map(l => l.join('-')).join(' / ');
+      }
+
+      /**
+       * 指定車番がどのラインの何番手かを返す
+       */
+      function findRiderLineInfo(riderNum) {
+        for (let i = 0; i < state.lines.length; i++) {
+          const idx = state.lines[i].indexOf(riderNum);
+          if (idx !== -1) {
+            return { lineIndex: i, indexInLine: idx, line: state.lines[i] };
+          }
+        }
+        return { lineIndex: -1, indexInLine: -1, line: [riderNum] };
+      }
+
+      /**
+       * シーン内選手座標マップのディープコピー
+       */
+      function cloneRidersMap(ridersMap) {
+        const copy = {};
+        if (!ridersMap) return copy;
+        Object.keys(ridersMap).forEach(k => {
+          const r = ridersMap[k];
+          copy[k] = { x: r.x, y: r.y, status: r.status || 'normal' };
+        });
+        return copy;
+      }
+
+      /**
+       * 並び配列からバンク上の初期隊列（初手）座標を自動生成
+       * スマホ幅でもライン接続線がはっきり見えるように車間・ライン間を自動調整
+       */
+      function createInitialFormation(lines, riderCount) {
+        const riders = {};
+        const validLines = (lines || []).filter(l => Array.isArray(l) && l.length > 0);
+        const flatOrdered = [];
+
+        validLines.forEach((line, lineIdx) => {
+          line.forEach((num, idxInLine) => {
+            if (num >= 1 && num <= riderCount && !riders[num]) {
+              flatOrdered.push({ num, lineIdx, idxInLine });
+              riders[num] = true; // 重複チェック用プレースホルダ
+            }
+          });
+        });
+
+        // 未配置車番があれば単騎として末尾に追加
+        for (let n = 1; n <= riderCount; n++) {
+          if (!riders[n]) {
+            flatOrdered.push({ num: n, lineIdx: validLines.length, idxInLine: 0 });
+          }
+        }
+
+        // 総ステップ数を計算し、9車立てでもスマホ幅で重ならず収まる間隔を算出
+        const intraWeight = 1.0;
+        const interWeight = riderCount >= 9 ? 1.3 : 1.45;
+        let totalWeight = 0;
+        const offsets = [0];
+        for (let i = 1; i < flatOrdered.length; i++) {
+          const sameLine = flatOrdered[i].lineIdx === flatOrdered[i - 1].lineIdx;
+          totalWeight += sameLine ? intraWeight : interWeight;
+          offsets.push(totalWeight);
+        }
+
+        const startX = riderCount >= 9 ? 0.08 : 0.13;
+        const spanX = riderCount >= 9 ? 0.84 : 0.76;
+        const unitX = totalWeight > 0 ? Math.min(0.086, spanX / totalWeight) : 0.08;
+        // インコース沿いに揃えつつラインごとにわずかな段差をつけて区別
+        const baseY = 0.71;
+
+        flatOrdered.forEach((entry, idx) => {
+          const x = clamp(startX + offsets[idx] * unitX, 0.055, 0.945);
+          const yOffset = (entry.lineIdx % 2 === 0) ? 0 : -0.055;
+          riders[entry.num] = {
+            x,
+            y: clamp(baseY + yOffset, 0.18, 0.80),
+            status: 'normal'
+          };
+        });
+
+        resolveRiderOverlaps(riders);
+        return riders;
+      }
+
+      /**
+       * 現在の並び設定から全展開フェーズを初期化
+       */
+      function resetAllScenesFromLineup() {
+        const initialRiders = createInitialFormation(state.lines, state.riderCount);
+        state.scenes = {};
+        PHASES.forEach((p, idx) => {
+          state.scenes[p.id] = {
+            edited: idx === 0,
+            riders: cloneRidersMap(initialRiders)
+          };
+        });
+        state.currentPhaseIndex = 0;
+        state.selectedRider = (state.lines[0] && state.lines[0][0]) ? state.lines[0][0] : 1;
+      }
+
+      // ==========================================
+      // データ永続化（端末localStorage ＋ クラウド同期）
+      // ==========================================
+      function buildSnapshotPayload() {
+        return {
+          riderCount: state.riderCount,
+          lines: state.lines.map(l => [...l]),
+          riderMeta: JSON.parse(JSON.stringify(state.riderMeta || {})),
+          currentPhaseIndex: state.currentPhaseIndex,
+          moveMode: state.moveMode,
+          selectedRider: state.selectedRider,
+          memo: state.memo || '',
+          betType: state.betType || '3tan',
+          betStrategy: state.betStrategy || 'auto',
+          activeHistoryId: state.activeHistoryId || null,
+          activeHistoryTitle: state.activeHistoryTitle || '',
+          scenes: JSON.parse(JSON.stringify(state.scenes || {}))
+        };
+      }
+
+      function applySnapshotPayload(payload) {
+        if (!payload || typeof payload !== 'object') return false;
+        const count = payload.riderCount === 7 ? 7 : 9;
+        const validLines = Array.isArray(payload.lines)
+          ? payload.lines.filter(l => Array.isArray(l) && l.length > 0)
+          : [];
+        if (validLines.length === 0) return false;
+
+        state.riderCount = count;
+        state.lines = validLines.map(l => l.map(Number).filter(n => n >= 1 && n <= count));
+        state.riderMeta = payload.riderMeta && typeof payload.riderMeta === 'object' ? payload.riderMeta : {};
+        state.moveMode = payload.moveMode === 'single' ? 'single' : 'line';
+        state.memo = typeof payload.memo === 'string' ? payload.memo : '';
+        state.betType = ['3tan', '2tan', '3puku'].includes(payload.betType) ? payload.betType : '3tan';
+        state.betStrategy = ['auto', 'escape', 'orikaeshi', 'sashi', 'mix'].includes(payload.betStrategy) ? payload.betStrategy : 'auto';
+        state.activeHistoryId = payload.activeHistoryId || null;
+        state.activeHistoryTitle = payload.activeHistoryTitle || '';
+
+        const fallbackFormation = createInitialFormation(state.lines, state.riderCount);
+        state.scenes = {};
+        PHASES.forEach((p, idx) => {
+          const savedScene = payload.scenes && payload.scenes[p.id];
+          if (savedScene && savedScene.riders && Object.keys(savedScene.riders).length >= state.riderCount) {
+            state.scenes[p.id] = {
+              edited: Boolean(savedScene.edited),
+              riders: cloneRidersMap(savedScene.riders)
+            };
+          } else {
+            state.scenes[p.id] = {
+              edited: idx === 0,
+              riders: cloneRidersMap(fallbackFormation)
+            };
+          }
+        });
+
+        state.currentPhaseIndex = clamp(Number(payload.currentPhaseIndex) || 0, 0, PHASES.length - 1);
+        const sel = Number(payload.selectedRider);
+        state.selectedRider = (sel >= 1 && sel <= state.riderCount) ? sel : (state.lines[0]?.[0] || 1);
+        return true;
+      }
+
+      function loadLocalDraft() {
+        try {
+          const raw = localStorage.getItem(LOCAL_DRAFT_KEY);
+          if (!raw) return false;
+          const parsed = JSON.parse(raw);
+
+          // 旧バージョンの初期状態（7車立て 123/45/67 のまま未編集）の場合は新しい9車立てデフォルトを優先
+          const isUntouchedLegacy7 =
+            parsed &&
+            parsed.riderCount === 7 &&
+            !(parsed.memo && parsed.memo.trim()) &&
+            !parsed.activeHistoryId &&
+            JSON.stringify(parsed.lines) === JSON.stringify([[1, 2, 3], [4, 5], [6, 7]]) &&
+            PHASES.slice(1).every(p => !(parsed.scenes && parsed.scenes[p.id] && parsed.scenes[p.id].edited));
+          if (isUntouchedLegacy7) return false;
+
+          return applySnapshotPayload(parsed);
+        } catch (err) {
+          console.warn('Local draft load skipped:', err);
+          return false;
+        }
+      }
+
+      function loadLocalHistory() {
+        try {
+          const raw = localStorage.getItem(LOCAL_HISTORY_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            historyItems = parsed;
+          }
+        } catch (err) {
+          console.warn('Local history load skipped:', err);
+        }
+      }
+
+      function saveLocalHistory() {
+        try {
+          localStorage.setItem(LOCAL_HISTORY_KEY, JSON.stringify(historyItems));
+        } catch (err) {
+          console.warn('Local history save skipped:', err);
+        }
+      }
+
+      function updateStorageBadges() {
+        if (el.historyCountBadge) {
+          const count = historyItems.length;
+          el.historyCountBadge.textContent = String(count);
+          el.historyCountBadge.classList.toggle('hidden', count === 0);
+        }
+        if (el.historyStorageBadge) {
+          if (cloudReady) {
+            el.historyStorageBadge.textContent = 'クラウド同期ON';
+            el.historyStorageBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+          } else {
+            el.historyStorageBadge.textContent = '端末内に保存';
+            el.historyStorageBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700';
+          }
+        }
+      }
+
+      function saveStateToStorage() {
+        const snapshot = buildSnapshotPayload();
+        try {
+          localStorage.setItem(LOCAL_DRAFT_KEY, JSON.stringify(snapshot));
+          if (el.saveStatusLabel) {
+            el.saveStatusLabel.textContent = cloudReady ? '自動保存済（同期）' : '端末に自動保存済';
+          }
+        } catch (err) {
+          console.warn('Local draft save skipped:', err);
+        }
+
+        // クラウドが利用可能な場合はデバウンスして同期保存
+        if (cloudReady && db && currentUser && fsModules) {
+          if (draftSaveTimer) clearTimeout(draftSaveTimer);
+          draftSaveTimer = setTimeout(async () => {
+            try {
+              const ref = fsModules.doc(db, 'artifacts', appId, 'users', currentUser.uid, 'keirin_state', 'current_draft');
+              await fsModules.setDoc(ref, { payload: JSON.stringify(snapshot), updatedAt: Date.now() });
+            } catch (err) {
+              console.warn('Cloud draft sync skipped:', err);
+            }
+          }, 900);
+        }
+      }
+
+      async function initCloudStorage() {
+        if (!firebaseConfig || !firebaseConfig.apiKey) {
+          updateStorageBadges();
+          return;
+        }
+        try {
+          const [appMod, authMod, fireMod] = await Promise.all([
+            import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js'),
+            import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'),
+            import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js')
+          ]);
+
+          const app = appMod.initializeApp(firebaseConfig);
+          auth = authMod.getAuth(app);
+          db = fireMod.getFirestore(app);
+          fsModules = fireMod;
+
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await authMod.signInWithCustomToken(auth, __initial_auth_token);
+          } else {
+            await authMod.signInAnonymously(auth);
+          }
+
+          authMod.onAuthStateChanged(auth, async (user) => {
+            if (!user) return;
+            currentUser = user;
+            cloudReady = true;
+            updateStorageBadges();
+
+            // 履歴コレクションをリアルタイム購読
+            if (historyUnsubscribe) historyUnsubscribe();
+            const histCol = fsModules.collection(db, 'artifacts', appId, 'users', user.uid, 'keirin_history');
+            historyUnsubscribe = fsModules.onSnapshot(histCol, (snap) => {
+              const cloudList = [];
+              snap.forEach(docSnap => {
+                const data = docSnap.data();
+                if (data && data.payload) {
+                  try {
+                    const parsed = JSON.parse(data.payload);
+                    cloudList.push({
+                      id: docSnap.id,
+                      title: data.title || '無題の予想',
+                      updatedAt: data.updatedAt || Date.now(),
+                      payload: parsed
+                    });
+                  } catch (_) {}
+                }
+              });
+              cloudList.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+              if (cloudList.length > 0 || historyItems.length === 0) {
+                historyItems = cloudList;
+                saveLocalHistory();
+                updateStorageBadges();
+                if (!el.historyModal.classList.contains('hidden')) {
+                  renderHistoryList();
+                }
+              }
+            }, (err) => {
+              console.warn('History snapshot error:', err);
+            });
+          });
+        } catch (err) {
+          console.warn('Cloud storage unavailable, using local storage:', err);
+          cloudReady = false;
+          updateStorageBadges();
+        }
+      }
+
+      // ==========================================
+      // 履歴モーダル（保存・上書き・読込・削除）
+      // ==========================================
+      function formatDateTime(ts) {
+        try {
+          const d = new Date(ts || Date.now());
+          const mm = String(d.getMonth() + 1).padStart(2, '0');
+          const dd = String(d.getDate()).padStart(2, '0');
+          const hh = String(d.getHours()).padStart(2, '0');
+          const mi = String(d.getMinutes()).padStart(2, '0');
+          return `${mm}/${dd} ${hh}:${mi}`;
+        } catch (_) {
+          return '';
+        }
+      }
+
+      function getSummaryTopOrder(payload) {
+        if (!payload || !payload.scenes) return [];
+        const goalId = PHASES[PHASES.length - 1].id;
+        let targetRiders = payload.scenes[goalId]?.edited ? payload.scenes[goalId].riders : null;
+        if (!targetRiders) {
+          for (let i = PHASES.length - 1; i >= 0; i--) {
+            const sc = payload.scenes[PHASES[i].id];
+            if (sc && sc.edited && sc.riders) {
+              targetRiders = sc.riders;
+              break;
+            }
+          }
+        }
+        if (!targetRiders) targetRiders = payload.scenes[PHASES[0].id]?.riders || {};
+
+        const arr = [];
+        const cnt = payload.riderCount || 7;
+        for (let num = 1; num <= cnt; num++) {
+          if (targetRiders[num]) arr.push({ num, x: targetRiders[num].x, y: targetRiders[num].y });
+        }
+        arr.sort((a, b) => (a.x - b.x) || (b.y - a.y));
+        return arr.slice(0, 3).map(r => r.num);
+      }
+
+      function openHistoryModal(focusTitleInput = false) {
+        if (isAnimating) stopAnimation();
+        el.historyCurrentPreview.textContent = `${state.riderCount}車 / ${formatLinesText(state.lines)}`;
+        el.historyTitleInput.value = state.activeHistoryTitle || '';
+
+        const hasActive = Boolean(state.activeHistoryId && historyItems.some(h => h.id === state.activeHistoryId));
+        el.btnOverwriteHistory.classList.toggle('hidden', !hasActive);
+
+        pendingDeleteId = null;
+        updateStorageBadges();
+        renderHistoryList();
+
+        el.historyModal.classList.remove('hidden');
+        el.historyModal.classList.add('flex');
+        if (focusTitleInput) {
+          setTimeout(() => el.historyTitleInput.focus(), 60);
+        }
+      }
+
+      function closeHistoryModal() {
+        el.historyModal.classList.add('hidden');
+        el.historyModal.classList.remove('flex');
+        pendingDeleteId = null;
+      }
+
+      async function saveNewHistory(rawTitle) {
+        const cleanTitle = (rawTitle || '').trim()
+          || `${formatDateTime(Date.now())} (${formatLinesText(state.lines)})`;
+        const id = `hist_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        const now = Date.now();
+        const payload = buildSnapshotPayload();
+        payload.activeHistoryId = id;
+        payload.activeHistoryTitle = cleanTitle;
+
+        const item = { id, title: cleanTitle, updatedAt: now, payload };
+        historyItems.unshift(item);
+        state.activeHistoryId = id;
+        state.activeHistoryTitle = cleanTitle;
+
+        saveLocalHistory();
+        saveStateToStorage();
+        updateStorageBadges();
+        el.btnOverwriteHistory.classList.remove('hidden');
+        el.historyTitleInput.value = cleanTitle;
+        renderHistoryList();
+        showToast(`履歴「${cleanTitle}」を保存しました`);
+
+        if (cloudReady && db && currentUser && fsModules) {
+          try {
+            const ref = fsModules.doc(db, 'artifacts', appId, 'users', currentUser.uid, 'keirin_history', id);
+            await fsModules.setDoc(ref, {
+              title: cleanTitle,
+              updatedAt: now,
+              payload: JSON.stringify(payload)
+            });
+          } catch (err) {
+            console.warn('Cloud history save skipped:', err);
+          }
+        }
+      }
+
+      async function overwriteCurrentHistory(rawTitle) {
+        const id = state.activeHistoryId;
+        const idx = historyItems.findIndex(h => h.id === id);
+        if (idx === -1) {
+          saveNewHistory(rawTitle);
+          return;
+        }
+        const cleanTitle = (rawTitle || '').trim() || historyItems[idx].title;
+        const now = Date.now();
+        const payload = buildSnapshotPayload();
+        payload.activeHistoryId = id;
+        payload.activeHistoryTitle = cleanTitle;
+
+        historyItems[idx] = { id, title: cleanTitle, updatedAt: now, payload };
+        historyItems.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        state.activeHistoryTitle = cleanTitle;
+
+        saveLocalHistory();
+        saveStateToStorage();
+        renderHistoryList();
+        showToast(`履歴「${cleanTitle}」を上書き保存しました`);
+
+        if (cloudReady && db && currentUser && fsModules) {
+          try {
+            const ref = fsModules.doc(db, 'artifacts', appId, 'users', currentUser.uid, 'keirin_history', id);
+            await fsModules.setDoc(ref, {
+              title: cleanTitle,
+              updatedAt: now,
+              payload: JSON.stringify(payload)
+            });
+          } catch (err) {
+            console.warn('Cloud history overwrite skipped:', err);
+          }
+        }
+      }
+
+      function loadHistoryItem(item) {
+        if (!item || !item.payload) return;
+        const ok = applySnapshotPayload(item.payload);
+        if (!ok) {
+          showToast('履歴データの読み込みに失敗しました', 'error');
+          return;
+        }
+        state.activeHistoryId = item.id;
+        state.activeHistoryTitle = item.title;
+        el.raceMemo.value = state.memo || '';
+        saveStateToStorage();
+        closeHistoryModal();
+        renderAll();
+        showToast(`履歴「${item.title}」を読み込みました`);
+      }
+
+      async function deleteHistoryItem(id) {
+        historyItems = historyItems.filter(h => h.id !== id);
+        if (state.activeHistoryId === id) {
+          state.activeHistoryId = null;
+          state.activeHistoryTitle = '';
+          el.btnOverwriteHistory.classList.add('hidden');
+        }
+        pendingDeleteId = null;
+        saveLocalHistory();
+        updateStorageBadges();
+        renderHistoryList();
+        showToast('履歴を削除しました');
+
+        if (cloudReady && db && currentUser && fsModules) {
+          try {
+            const ref = fsModules.doc(db, 'artifacts', appId, 'users', currentUser.uid, 'keirin_history', id);
+            await fsModules.deleteDoc(ref);
+          } catch (err) {
+            console.warn('Cloud history delete skipped:', err);
+          }
+        }
+      }
+
+      function renderHistoryList() {
+        if (!el.historyList) return;
+        const keyword = (el.historySearchInput?.value || '').trim().toLowerCase();
+        const filtered = historyItems.filter(item => {
+          if (!keyword) return true;
+          const linesStr = formatLinesText(item.payload?.lines || []).toLowerCase();
+          const memoStr = (item.payload?.memo || '').toLowerCase();
+          const titleStr = (item.title || '').toLowerCase();
+          return titleStr.includes(keyword) || linesStr.includes(keyword) || memoStr.includes(keyword);
+        });
+
+        el.historyList.innerHTML = '';
+        if (filtered.length === 0) {
+          el.historyList.innerHTML = `
+            <div class="text-center py-6 px-3 rounded-xl bg-slate-950/60 border border-slate-800 text-xs text-slate-500">
+              ${historyItems.length === 0
+                ? 'まだ保存された履歴はありません。上の「新規保存」から予想を記録できます。'
+                : '条件に一致する履歴がありません。'}
+            </div>
+          `;
+          return;
+        }
+
+        filtered.forEach(item => {
+          const isCurrent = item.id === state.activeHistoryId;
+          const top3 = getSummaryTopOrder(item.payload);
+          const linesTxt = formatLinesText(item.payload?.lines || []);
+          const memoTxt = (item.payload?.memo || '').trim();
+          const isConfirmingDel = pendingDeleteId === item.id;
+
+          const card = document.createElement('div');
+          card.className = `p-3 rounded-xl border flex flex-col gap-2 transition ${
+            isCurrent
+              ? 'bg-slate-800/80 border-cyan-500/60'
+              : 'bg-slate-950/75 border-slate-800 hover:border-slate-700'
+          }`;
+
+          const top3Html = top3.map(n => {
+            const c = RIDER_COLORS[n] || RIDER_COLORS[1];
+            return `<span class="w-5 h-5 rounded-full inline-flex items-center justify-center text-[10px] font-black border" style="background:${c.bg};color:${c.text};border-color:${c.border}">${n}</span>`;
+          }).join('<span class="text-slate-600 text-[10px] font-bold">-</span>');
+
+          card.innerHTML = `
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-xs sm:text-sm font-black text-white truncate">${escapeHtml(item.title)}</span>
+                  ${isCurrent ? '<span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">読込中</span>' : ''}
+                </div>
+                <div class="text-[11px] text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span>${formatDateTime(item.updatedAt)}</span>
+                  <span>${item.payload?.riderCount || 7}車</span>
+                  <span class="text-emerald-400/90 font-bold">${escapeHtml(linesTxt)}</span>
+                </div>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">${top3Html}</div>
+            </div>
+            ${memoTxt ? `<p class="text-[11px] text-slate-300 bg-slate-900/80 rounded-lg px-2 py-1.5 line-clamp-2 border border-slate-800/80">${escapeHtml(memoTxt)}</p>` : ''}
+            <div class="flex items-center justify-end gap-1.5 pt-1 border-t border-slate-800/70">
+              <button type="button" data-action="delete" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                isConfirmingDel
+                  ? 'bg-rose-600 text-white border-rose-400'
+                  : 'bg-slate-900 hover:bg-slate-800 text-rose-400 border-slate-800'
+              }">${isConfirmingDel ? 'もう一度タップで削除' : '削除'}</button>
+              <button type="button" data-action="load" class="px-3 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 active:scale-95 text-slate-950 font-black text-[11px] transition">読み込む</button>
+            </div>
+          `;
+
+          card.querySelector('[data-action="load"]').addEventListener('click', () => loadHistoryItem(item));
+          card.querySelector('[data-action="delete"]').addEventListener('click', () => {
+            if (pendingDeleteId === item.id) {
+              if (pendingDeleteTimer) clearTimeout(pendingDeleteTimer);
+              deleteHistoryItem(item.id);
+            } else {
+              pendingDeleteId = item.id;
+              renderHistoryList();
+              if (pendingDeleteTimer) clearTimeout(pendingDeleteTimer);
+              pendingDeleteTimer = setTimeout(() => {
+                pendingDeleteId = null;
+                renderHistoryList();
+              }, 3500);
+            }
+          });
+
+          el.historyList.appendChild(card);
+        });
+      }
+
+      // ==========================================
+      // メイン画面の全体描画・シーンタブ描画
+      // ==========================================
+      function renderStageLineLegend() {
+        if (!el.stageLineLegend) return;
+        el.stageLineLegend.innerHTML = '';
+        state.lines.forEach((line, idx) => {
+          if (!line || line.length === 0) return;
+          const color = line.length > 1
+            ? LINE_STROKE_COLORS[idx % LINE_STROKE_COLORS.length]
+            : '#94a3b8';
+          const chip = document.createElement('span');
+          chip.className = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-950/75 border border-slate-700/70 text-[10px] font-black text-slate-100 shadow';
+          chip.innerHTML = `<span class="w-2.5 h-1.5 rounded-full inline-block" style="background:${color}"></span><span>${line.join('-')}</span>`;
+          el.stageLineLegend.appendChild(chip);
+        });
+      }
+
+      function renderAll() {
+        const currentPhase = PHASES[state.currentPhaseIndex] || PHASES[0];
+        const currentScene = state.scenes[currentPhase.id];
+        if (!currentScene) return;
+
+        el.headerLineupSummary.textContent = `並び: ${formatLinesText(state.lines)}`;
+        el.stagePhaseTitle.textContent = currentPhase.title;
+        el.btnCopyPrev.disabled = state.currentPhaseIndex === 0 || isAnimating;
+
+        updateModeButtons();
+        renderPhaseTabs();
+        renderStageLineLegend();
+        renderStageRiders(currentScene.riders);
+        renderSelectedRiderBar(currentScene.riders);
+        renderLiveOrder(currentScene.riders);
+        renderBettingSection();
+      }
+
+      function renderPhaseTabs() {
+        el.phaseTabs.innerHTML = '';
+        PHASES.forEach((p, idx) => {
+          const isActive = idx === state.currentPhaseIndex;
+          const isEdited = Boolean(state.scenes[p.id]?.edited);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold transition border flex items-center gap-1.5 ${
+            isActive
+              ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow shadow-emerald-500/20'
+              : 'bg-slate-950/70 text-slate-300 border-slate-800 hover:bg-slate-800 hover:text-white'
+          }`;
+
+          const dotClass = isActive
+            ? 'bg-slate-950/60'
+            : (isEdited ? 'bg-cyan-400' : 'bg-slate-700');
+
+          btn.innerHTML = `
+            <span class="w-1.5 h-1.5 rounded-full ${dotClass}"></span>
+            <span>${p.short}</span>
+          `;
+          btn.addEventListener('click', () => switchPhase(idx));
+          el.phaseTabs.appendChild(btn);
+        });
+      }
+
+      function updateModeButtons() {
+        if (state.moveMode === 'line') {
+          el.modeLineBtn.className = 'px-2.5 py-1 rounded-lg text-xs font-bold transition bg-emerald-500 text-slate-950 shadow';
+          el.modeSingleBtn.className = 'px-2.5 py-1 rounded-lg text-xs font-bold transition text-slate-400 hover:text-white';
+          el.modeHelperText.innerHTML = '<span class="text-emerald-400 font-bold">ライン連動ON:</span> 先頭を動かすとライン全員、番手を動かすと番手以降が連動（番手捲り）';
+        } else {
+          el.modeLineBtn.className = 'px-2.5 py-1 rounded-lg text-xs font-bold transition text-slate-400 hover:text-white';
+          el.modeSingleBtn.className = 'px-2.5 py-1 rounded-lg text-xs font-bold transition bg-amber-400 text-slate-950 shadow';
+          el.modeHelperText.innerHTML = '<span class="text-amber-400 font-bold">個別移動ON:</span> 1人だけを自由に移動（先行失速・千切れ・イン突き・牽制に）';
+        }
+      }
+
+      /**
+       * バンク内の選手トークンおよびライン接続線を描画
+       */
+      function renderStageRiders(ridersMap) {
+        // 1. SVGライン接続線を描画
+        el.lineLinksLayer.innerHTML = '';
+        state.lines.forEach((line, lineIdx) => {
+          if (line.length < 2) return;
+          const strokeColor = LINE_STROKE_COLORS[lineIdx % LINE_STROKE_COLORS.length];
+
+          // 各ライン所属選手の背後にライン色のハロー円を描画（スマホ幅でも隊列が一目で分かるように）
+          line.forEach(num => {
+            const r = ridersMap[num];
+            if (!r) return;
+            const haloEl = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            haloEl.setAttribute('cx', `${r.x * 100}%`);
+            haloEl.setAttribute('cy', `${r.y * 100}%`);
+            haloEl.setAttribute('r', '26');
+            haloEl.setAttribute('fill', strokeColor);
+            haloEl.setAttribute('fill-opacity', '0.22');
+            el.lineLinksLayer.appendChild(haloEl);
+          });
+
+          for (let i = 0; i < line.length - 1; i++) {
+            const rA = ridersMap[line[i]];
+            const rB = ridersMap[line[i + 1]];
+            if (!rA || !rB) continue;
+
+            // 距離を計算して「千切れ」判定（距離が離れすぎたら点線にする）
+            const dx = rB.x - rA.x;
+            const dy = rB.y - rA.y;
+            const dist = Math.hypot(dx, dy);
+            const isBroken = dist > 0.22;
+
+            // ラインのまとまりを強調する柔らかい発光リボン（千切れ時は非表示）
+            if (!isBroken) {
+              const glowEl = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+              glowEl.setAttribute('x1', `${rA.x * 100}%`);
+              glowEl.setAttribute('y1', `${rA.y * 100}%`);
+              glowEl.setAttribute('x2', `${rB.x * 100}%`);
+              glowEl.setAttribute('y2', `${rB.y * 100}%`);
+              glowEl.setAttribute('stroke', strokeColor);
+              glowEl.setAttribute('stroke-width', '18');
+              glowEl.setAttribute('stroke-opacity', '0.28');
+              glowEl.setAttribute('stroke-linecap', 'round');
+              el.lineLinksLayer.appendChild(glowEl);
+            }
+
+            // 視認性を高めるため、暗い縁取り線を背後に描画してからライン色の線を重ねる
+            const outlineEl = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            outlineEl.setAttribute('x1', `${rA.x * 100}%`);
+            outlineEl.setAttribute('y1', `${rA.y * 100}%`);
+            outlineEl.setAttribute('x2', `${rB.x * 100}%`);
+            outlineEl.setAttribute('y2', `${rB.y * 100}%`);
+            outlineEl.setAttribute('stroke', '#020617');
+            outlineEl.setAttribute('stroke-width', isBroken ? '4' : '9');
+            outlineEl.setAttribute('stroke-opacity', isBroken ? '0.45' : '0.72');
+            outlineEl.setAttribute('stroke-linecap', 'round');
+            if (isBroken) {
+              outlineEl.setAttribute('stroke-dasharray', '6 6');
+            }
+            el.lineLinksLayer.appendChild(outlineEl);
+
+            const lineEl = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            lineEl.setAttribute('x1', `${rA.x * 100}%`);
+            lineEl.setAttribute('y1', `${rA.y * 100}%`);
+            lineEl.setAttribute('x2', `${rB.x * 100}%`);
+            lineEl.setAttribute('y2', `${rB.y * 100}%`);
+            lineEl.setAttribute('stroke', strokeColor);
+            lineEl.setAttribute('stroke-width', isBroken ? '3' : '5.5');
+            lineEl.setAttribute('stroke-opacity', isBroken ? '0.65' : '0.96');
+            lineEl.setAttribute('stroke-linecap', 'round');
+            if (isBroken) {
+              lineEl.setAttribute('stroke-dasharray', '6 6');
+            }
+            el.lineLinksLayer.appendChild(lineEl);
+          }
+        });
+
+        // 2. 選手トークンのDOM生成または更新（ドラッグ中の再生成によるイベント切れを防ぐ）
+        const existingTokens = {};
+        Array.from(el.ridersLayer.children).forEach(node => {
+          existingTokens[node.dataset.rider] = node;
+        });
+
+        const activeRiderNums = new Set();
+        for (let num = 1; num <= state.riderCount; num++) {
+          activeRiderNums.add(String(num));
+          const r = ridersMap[num];
+          if (!r) continue;
+
+          let token = existingTokens[String(num)];
+          if (!token) {
+            token = createRiderTokenElement(num);
+            el.ridersLayer.appendChild(token);
+          }
+
+          // 位置反映
+          token.style.left = `${r.x * 100}%`;
+          token.style.top = `${r.y * 100}%`;
+
+          // 選択状態・ステータス見た目更新
+          const isSelected = state.selectedRider === num && !isAnimating;
+          token.classList.toggle('is-selected', isSelected);
+          token.classList.toggle('status-fade', r.status === 'fade');
+
+          // ライン番号の小さなアクセントリング
+          const { lineIndex, indexInLine } = findRiderLineInfo(num);
+          const lineDot = token.querySelector('.rider-line-tag');
+          if (lineDot) {
+            if (lineIndex !== -1 && state.lines[lineIndex].length > 1) {
+              const roleLabel = indexInLine === 0 ? '先' : (indexInLine === 1 ? '番' : `${indexInLine + 1}`);
+              lineDot.textContent = roleLabel;
+              lineDot.style.backgroundColor = LINE_STROKE_COLORS[lineIndex % LINE_STROKE_COLORS.length];
+              lineDot.classList.remove('hidden');
+            } else {
+              lineDot.textContent = '単';
+              lineDot.style.backgroundColor = '#64748b';
+              lineDot.classList.remove('hidden');
+            }
+          }
+
+          // ステータスバッジ更新
+          const statusEl = token.querySelector('.rider-status-badge');
+          const statusMeta = RIDER_STATUSES[r.status] || RIDER_STATUSES.normal;
+          if (statusEl) {
+            if (statusMeta.badge) {
+              statusEl.textContent = statusMeta.badge;
+              statusEl.className = `rider-status-badge absolute -top-3.5 left-1/2 -translate-x-1/2 px-1.5 py-0.2 rounded text-[9px] font-black whitespace-nowrap shadow ${statusMeta.cls}`;
+              statusEl.classList.remove('hidden');
+            } else {
+              statusEl.classList.add('hidden');
+            }
+          }
+
+          // 選手名・脚質ラベル更新
+          const nameLabel = token.querySelector('.rider-name-label');
+          if (nameLabel) {
+            const meta = state.riderMeta[num];
+            const txt = meta ? [meta.name, meta.style].filter(Boolean).join(' ') : '';
+            nameLabel.textContent = txt;
+            nameLabel.classList.toggle('hidden', !txt);
+          }
+        }
+
+        // 7車→9車切替などで不要になったトークンを削除
+        Object.keys(existingTokens).forEach(numStr => {
+          if (!activeRiderNums.has(numStr)) {
+            existingTokens[numStr].remove();
+          }
+        });
+      }
+
+      /**
+       * 選手トークンDOMを作成してポインターイベントを紐付け
+       */
+      function createRiderTokenElement(num) {
+        const color = RIDER_COLORS[num] || RIDER_COLORS[1];
+        const token = document.createElement('div');
+        token.dataset.rider = String(num);
+        token.className = 'rider-token w-8 h-8 sm:w-11 sm:h-11 md:w-12 md:h-12 rounded-full flex items-center justify-center font-black text-sm sm:text-lg md:text-xl shadow-lg select-none';
+        token.style.backgroundColor = color.bg;
+        token.style.color = color.text;
+        token.style.border = `3px solid ${color.border}`;
+
+        // 左向きヘルメット風フロントノッチ（進行方向がわかる視覚アクセント）
+        token.innerHTML = `
+          <span class="pointer-events-none absolute -left-1.5 top-1/2 -translate-y-1/2 w-2 h-3 rounded-l-full opacity-90" style="background:${color.border}"></span>
+          <span class="rider-status-badge hidden pointer-events-none"></span>
+          <span class="pointer-events-none leading-none">${num}</span>
+          <span class="rider-line-tag hidden pointer-events-none absolute -bottom-1.5 -right-1 text-[9px] font-black text-slate-950 px-1 rounded-full leading-tight shadow border border-slate-950"></span>
+          <span class="rider-name-label hidden pointer-events-none absolute top-[115%] left-1/2 -translate-x-1/2 bg-slate-950/85 text-slate-100 text-[9px] font-bold px-1.5 py-0.5 rounded whitespace-nowrap border border-slate-700/70"></span>
+        `;
+
+        token.addEventListener('pointerdown', (e) => handleRiderPointerDown(e, num, token));
+        return token;
+      }
+
+      /**
+       * 選択中選手のクイック操作パネルを描画
+       */
+      function renderSelectedRiderBar(ridersMap) {
+        const num = state.selectedRider;
+        const r = ridersMap[num];
+        if (!r) {
+          el.selectedRiderBar.innerHTML = '<span class="text-xs text-slate-500">選手をタップすると状態変更や失速アクションが使えます</span>';
+          return;
+        }
+
+        const color = RIDER_COLORS[num];
+        const meta = state.riderMeta[num];
+        const namePart = meta?.name ? ` (${meta.name})` : '';
+
+        el.selectedRiderBar.innerHTML = `
+          <div class="flex items-center gap-1.5 mr-1">
+            <span class="w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-black border-2 shrink-0" style="background:${color.bg};color:${color.text};border-color:${color.border}">${num}</span>
+            <span class="text-xs font-bold text-slate-200 hidden sm:inline">${num}番車${namePart}</span>
+          </div>
+        `;
+
+        // 状態切替チップ
+        const statusKeys = ['normal', 'lead', 'makuri', 'sashi', 'fade', 'block'];
+        statusKeys.forEach(sKey => {
+          const sInfo = RIDER_STATUSES[sKey];
+          const isCurrent = (r.status || 'normal') === sKey;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `px-2 py-1 rounded-lg text-[11px] font-bold transition border ${
+            isCurrent
+              ? 'bg-cyan-500 text-slate-950 border-cyan-400'
+              : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+          }`;
+          btn.textContent = sInfo.label;
+          btn.addEventListener('click', () => {
+            if (isAnimating) return;
+            const currentScene = state.scenes[PHASES[state.currentPhaseIndex].id];
+            currentScene.riders[num].status = sKey;
+            currentScene.edited = true;
+            // 「失速」を選んだら少し後ろに下げるアシスト（端でない場合）
+            if (sKey === 'fade' && currentScene.riders[num].x < 0.85) {
+              currentScene.riders[num].x = clamp(currentScene.riders[num].x + 0.08, 0.06, 0.94);
+              resolveRiderOverlaps(currentScene.riders, new Set([num]));
+            }
+            saveStateToStorage();
+            renderAll();
+          });
+          el.selectedRiderBar.appendChild(btn);
+        });
+      }
+
+      /**
+       * X座標（左が先頭）順でリアルタイム着順を描画
+       */
+      function renderLiveOrder(ridersMap) {
+        const list = [];
+        for (let num = 1; num <= state.riderCount; num++) {
+          if (ridersMap[num]) {
+            list.push({ num, x: ridersMap[num].x, y: ridersMap[num].y, status: ridersMap[num].status });
+          }
+        }
+        // Xが小さいほど先頭。同Xなら内（Yが大きい）を優先
+        list.sort((a, b) => (a.x - b.x) || (b.y - a.y));
+
+        el.liveOrderList.innerHTML = '';
+        list.forEach((item, idx) => {
+          const rank = idx + 1;
+          const color = RIDER_COLORS[item.num];
+          const isTop3 = rank <= 3;
+          const isSelected = state.selectedRider === item.num;
+
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.title = `${item.num}番車を選択して最前面へ表示`;
+          card.className = `flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border transition active:scale-95 ${
+            isSelected
+              ? 'bg-cyan-500/20 border-cyan-400 ring-1 ring-cyan-400/50 shadow'
+              : (isTop3
+                ? 'bg-slate-800/90 border-slate-600 hover:border-slate-500 shadow'
+                : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 opacity-85')
+          }`;
+
+          const rankColor = rank === 1 ? 'text-amber-400' : (rank === 2 ? 'text-slate-200' : (rank === 3 ? 'text-orange-400' : 'text-slate-500'));
+          card.innerHTML = `
+            <span class="text-xs font-black ${rankColor}">${rank}</span>
+            <span class="w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-black border-2" style="background:${color.bg};color:${color.text};border-color:${color.border}">${item.num}</span>
+          `;
+
+          if (item.status && item.status !== 'normal') {
+            const st = RIDER_STATUSES[item.status];
+            const tag = document.createElement('span');
+            tag.className = `text-[9px] font-black px-1 py-0.5 rounded ${st.cls}`;
+            tag.textContent = st.badge;
+            card.appendChild(tag);
+          }
+
+          // タップでその車番を選択・最前面にフォーカス
+          card.addEventListener('click', () => {
+            if (isAnimating) return;
+            state.selectedRider = item.num;
+            const currentScene = state.scenes[PHASES[state.currentPhaseIndex].id];
+            if (currentScene) {
+              renderStageRiders(currentScene.riders);
+              renderSelectedRiderBar(currentScene.riders);
+              renderLiveOrder(currentScene.riders);
+            }
+          });
+
+          el.liveOrderList.appendChild(card);
+
+          // 1着-2着-3着の区切り矢印
+          if (rank < 3) {
+            const sep = document.createElement('span');
+            sep.className = 'text-slate-600 font-black text-xs';
+            sep.textContent = '-';
+            el.liveOrderList.appendChild(sep);
+          }
+        });
+      }
+
+      // ==========================================
+      // タッチ＆マウス ドラッグ処理（Pointer Events）
+      // ==========================================
+      function handleRiderPointerDown(e, riderNum, tokenEl) {
+        if (isAnimating) return;
+        e.preventDefault();
+
+        // 選択状態を更新
+        state.selectedRider = riderNum;
+
+        const rect = el.bankStage.getBoundingClientRect();
+        const metrics = getStageMetrics();
+        const currentScene = state.scenes[PHASES[state.currentPhaseIndex].id];
+        const ridersMap = currentScene.riders;
+
+        // 移動対象の選手リストを決定
+        let movingRiders = [riderNum];
+        if (state.moveMode === 'line') {
+          const { line, indexInLine } = findRiderLineInfo(riderNum);
+          // 選択した選手とそのラインの後ろにいる選手を一緒に動かす
+          // （先頭を動かせばライン全員、番手を動かせば番手＋3番手が動き「番手捲り」になる！）
+          if (indexInLine !== -1) {
+            movingRiders = line.slice(indexInLine);
+          }
+        }
+
+        // 開始時の全選手座標をスナップショット（通過中の他選手が一時回避→通過後に戻るため）
+        const allStartPositions = {};
+        for (let n = 1; n <= state.riderCount; n++) {
+          if (ridersMap[n]) {
+            allStartPositions[n] = { x: ridersMap[n].x, y: ridersMap[n].y };
+          }
+        }
+
+        dragInfo = {
+          pointerId: e.pointerId,
+          mainRider: riderNum,
+          tokenEl,
+          stageRect: rect,
+          metrics,
+          startClientX: e.clientX,
+          startClientY: e.clientY,
+          movingRiders,
+          movingSet: new Set(movingRiders),
+          allStartPositions,
+          moved: false
+        };
+
+        try {
+          tokenEl.setPointerCapture(e.pointerId);
+        } catch (_) {}
+
+        tokenEl.classList.add('is-dragging');
+        renderSelectedRiderBar(ridersMap);
+        renderLiveOrder(ridersMap);
+        // 他のトークンの選択枠を更新
+        Array.from(el.ridersLayer.children).forEach(node => {
+          node.classList.toggle('is-selected', Number(node.dataset.rider) === riderNum);
+        });
+      }
+
+      function handlePointerMove(e) {
+        if (!dragInfo || e.pointerId !== dragInfo.pointerId) return;
+        e.preventDefault();
+
+        const dxPx = e.clientX - dragInfo.startClientX;
+        const dyPx = e.clientY - dragInfo.startClientY;
+        if (Math.hypot(dxPx, dyPx) > 3) {
+          dragInfo.moved = true;
+        }
+
+        const dxNorm = dxPx / dragInfo.stageRect.width;
+        const dyNorm = dyPx / dragInfo.stageRect.height;
+
+        const currentScene = state.scenes[PHASES[state.currentPhaseIndex].id];
+        const ridersMap = currentScene.riders;
+
+        // ステージ内に収まるようにクランプ
+        const minX = 0.045, maxX = 0.955;
+        const minY = 0.16,  maxY = 0.82;
+
+        // まず静止している選手をドラッグ開始時の元の位置に戻す（通過し終えた相手が元の位置に戻る）
+        for (let n = 1; n <= state.riderCount; n++) {
+          if (!dragInfo.movingSet.has(n) && dragInfo.allStartPositions[n] && ridersMap[n]) {
+            ridersMap[n].x = dragInfo.allStartPositions[n].x;
+            ridersMap[n].y = dragInfo.allStartPositions[n].y;
+          }
+        }
+
+        // 基準選手の移動量をクランプして移動グループ全員へ適用
+        const mainStart = dragInfo.allStartPositions[dragInfo.mainRider];
+        const clampedMainX = clamp(mainStart.x + dxNorm, minX, maxX);
+        const clampedMainY = clamp(mainStart.y + dyNorm, minY, maxY);
+        const appliedDx = clampedMainX - mainStart.x;
+        const appliedDy = clampedMainY - mainStart.y;
+
+        dragInfo.movingRiders.forEach(num => {
+          const sp = dragInfo.allStartPositions[num];
+          if (!sp || !ridersMap[num]) return;
+          ridersMap[num].x = clamp(sp.x + appliedDx, minX, maxX);
+          ridersMap[num].y = clamp(sp.y + appliedDy, minY, maxY);
+        });
+
+        // 丸かぶり防止：重なる選手をリアルタイムで自動回避
+        resolveRiderOverlaps(ridersMap, dragInfo.movingSet, dragInfo.metrics);
+
+        currentScene.edited = true;
+        renderStageRiders(ridersMap);
+        renderLiveOrder(ridersMap);
+        scheduleBettingSectionRender();
+      }
+
+      function handlePointerUp(e) {
+        if (!dragInfo || e.pointerId !== dragInfo.pointerId) return;
+        dragInfo.tokenEl.classList.remove('is-dragging');
+        try {
+          dragInfo.tokenEl.releasePointerCapture(e.pointerId);
+        } catch (_) {}
+
+        const wasMoved = dragInfo.moved;
+        const metrics = dragInfo.metrics;
+        const movingSet = dragInfo.movingSet;
+        dragInfo = null;
+
+        if (wasMoved) {
+          const currentScene = state.scenes[PHASES[state.currentPhaseIndex].id];
+          if (currentScene) {
+            // ドロップ時に丸かぶりを最終確定で完全解消
+            resolveRiderOverlaps(currentScene.riders, movingSet, metrics);
+            renderStageRiders(currentScene.riders);
+            renderLiveOrder(currentScene.riders);
+          }
+          saveStateToStorage();
+          renderPhaseTabs();
+          renderBettingSection();
+        }
+      }
+
+      // グローバルポインターリスナー登録
+      window.addEventListener('pointermove', handlePointerMove, { passive: false });
+      window.addEventListener('pointerup', handlePointerUp);
+      window.addEventListener('pointercancel', handlePointerUp);
+      window.addEventListener('resize', () => {
+        if (isAnimating || dragInfo) return;
+        const currentScene = state.scenes[PHASES[state.currentPhaseIndex].id];
+        if (currentScene) {
+          resolveRiderOverlaps(currentScene.riders);
+          renderStageRiders(currentScene.riders);
+        }
+      });
+
+      // ==========================================
+      // フェーズ切替 ＆ アニメーション再生
+      // ==========================================
+      function switchPhase(targetIndex) {
+        if (isAnimating) stopAnimation();
+        if (targetIndex < 0 || targetIndex >= PHASES.length) return;
+
+        const targetPhase = PHASES[targetIndex];
+        const targetScene = state.scenes[targetPhase.id];
+
+        // まだ編集されていない次のシーンを開いた場合、直近の編集済み前のシーンから隊列を自動引き継ぎ
+        if (!targetScene.edited && targetIndex > 0) {
+          let sourceIdx = targetIndex - 1;
+          while (sourceIdx > 0 && !state.scenes[PHASES[sourceIdx].id].edited) {
+            sourceIdx--;
+          }
+          const sourceScene = state.scenes[PHASES[sourceIdx].id];
+          targetScene.riders = cloneRidersMap(sourceScene.riders);
+        }
+
+        state.currentPhaseIndex = targetIndex;
+        saveStateToStorage();
+        renderAll();
+      }
+
+      function startAnimation() {
+        if (isAnimating) {
+          stopAnimation();
+          return;
+        }
+
+        // 編集されている最後のフェーズまで再生（初手しか編集していない場合は全フェーズ確認用に最後まで回す）
+        let lastEditedIdx = 0;
+        PHASES.forEach((p, idx) => {
+          if (state.scenes[p.id].edited) lastEditedIdx = idx;
+        });
+
+        if (lastEditedIdx === 0) {
+          showToast('「赤板」や「最終BS」など他のシーンでも選手を動かすと展開が再生されます！');
+          return;
+        }
+
+        // 再生用キーフレーム配列（初手〜最後の編集済みフェーズまで）
+        const keyframes = [];
+        for (let i = 0; i <= lastEditedIdx; i++) {
+          const p = PHASES[i];
+          // 未編集の中間フェーズがあれば直前のキーフレームを引き継ぐ
+          const ridersData = state.scenes[p.id].edited
+            ? state.scenes[p.id].riders
+            : (keyframes.length > 0 ? keyframes[keyframes.length - 1].riders : state.scenes[p.id].riders);
+          keyframes.push({ phaseIndex: i, riders: ridersData });
+        }
+
+        isAnimating = true;
+        el.playLabel.textContent = '停止';
+        el.playIcon.innerHTML = '<rect x="6" y="5" width="4" height="14" /><rect x="14" y="5" width="4" height="14" />';
+        el.btnPlayAnim.classList.replace('bg-cyan-500', 'bg-rose-500');
+        el.btnPlayAnim.classList.replace('hover:bg-cyan-400', 'hover:bg-rose-400');
+        el.btnPlayAnim.classList.replace('text-slate-950', 'text-white');
+
+        const segmentDuration = 1350; // 各シーン間の遷移時間(ms)
+        const totalDuration = (keyframes.length - 1) * segmentDuration;
+        const startTime = performance.now();
+
+        // イージング（滑らかな加減速）
+        const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+        function tick(now) {
+          if (!isAnimating) return;
+          const elapsed = now - startTime;
+
+          if (elapsed >= totalDuration) {
+            state.currentPhaseIndex = keyframes[keyframes.length - 1].phaseIndex;
+            stopAnimation();
+            renderAll();
+            showToast('展開再生が完了しました');
+            return;
+          }
+
+          const segFloat = elapsed / segmentDuration;
+          const segIndex = Math.min(Math.floor(segFloat), keyframes.length - 2);
+          const localT = easeInOutCubic(segFloat - segIndex);
+
+          const fromKf = keyframes[segIndex];
+          const toKf = keyframes[segIndex + 1];
+
+          // アクティブフェーズ表示を更新
+          const displayIdx = localT < 0.5 ? fromKf.phaseIndex : toKf.phaseIndex;
+          if (state.currentPhaseIndex !== displayIdx) {
+            state.currentPhaseIndex = displayIdx;
+            el.stagePhaseTitle.textContent = PHASES[displayIdx].title;
+            renderPhaseTabs();
+          }
+
+          // 補間座標を生成
+          const interpRiders = {};
+          for (let num = 1; num <= state.riderCount; num++) {
+            const rA = fromKf.riders[num];
+            const rB = toKf.riders[num];
+            if (!rA || !rB) continue;
+            interpRiders[num] = {
+              x: rA.x + (rB.x - rA.x) * localT,
+              y: rA.y + (rB.y - rA.y) * localT,
+              status: localT < 0.5 ? rA.status : rB.status
+            };
+          }
+
+          renderStageRiders(interpRiders);
+          renderLiveOrder(interpRiders);
+
+          animFrameId = requestAnimationFrame(tick);
+        }
+
+        animFrameId = requestAnimationFrame(tick);
+      }
+
+      function stopAnimation() {
+        isAnimating = false;
+        if (animFrameId) {
+          cancelAnimationFrame(animFrameId);
+          animFrameId = null;
+        }
+        el.playLabel.textContent = '展開再生';
+        el.playIcon.innerHTML = '<polygon points="6 4 20 12 6 20 6 4" />';
+        el.btnPlayAnim.classList.replace('bg-rose-500', 'bg-cyan-500');
+        el.btnPlayAnim.classList.replace('hover:bg-rose-400', 'hover:bg-cyan-400');
+        el.btnPlayAnim.classList.replace('text-white', 'text-slate-950');
+        el.btnCopyPrev.disabled = state.currentPhaseIndex === 0;
+      }
+
+      // ==========================================
+      // 並び設定モーダル処理
+      // ==========================================
+      function openLineupModal() {
+        if (isAnimating) stopAnimation();
+        modalDraft = {
+          riderCount: state.riderCount,
+          lines: state.lines.map(l => [...l]),
+          activeSlotIndex: 0,
+          riderMeta: JSON.parse(JSON.stringify(state.riderMeta || {}))
+        };
+        ensureBuilderSlots();
+        el.lineupTextInput.value = modalDraft.lines.filter(l => l.length > 0).map(l => l.join('')).join(' ');
+        el.lineupError.classList.add('hidden');
+        renderLineupModal();
+        el.lineupModal.classList.remove('hidden');
+        el.lineupModal.classList.add('flex');
+      }
+
+      function closeLineupModal() {
+        el.lineupModal.classList.add('hidden');
+        el.lineupModal.classList.remove('flex');
+      }
+
+      function ensureBuilderSlots() {
+        // 最低4〜5スロット（単騎含め）を用意
+        const desiredSlots = modalDraft.riderCount === 9 ? 5 : 4;
+        while (modalDraft.lines.length < desiredSlots) {
+          modalDraft.lines.push([]);
+        }
+      }
+
+      function renderLineupModal() {
+        // 車立てボタンハイライト
+        document.querySelectorAll('.count-btn').forEach(btn => {
+          const cnt = Number(btn.dataset.count);
+          btn.className = `count-btn px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+            cnt === modalDraft.riderCount
+              ? 'bg-emerald-500 text-slate-950 shadow'
+              : 'text-slate-400 hover:text-white'
+          }`;
+        });
+
+        // すでに配置済みの車番セット
+        const placedSet = new Set();
+        modalDraft.lines.forEach(l => l.forEach(n => placedSet.add(n)));
+
+        // 未配置プール描画
+        el.builderPool.innerHTML = '';
+        for (let num = 1; num <= modalDraft.riderCount; num++) {
+          const isPlaced = placedSet.has(num);
+          const color = RIDER_COLORS[num];
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.disabled = isPlaced;
+          btn.className = `w-9 h-9 rounded-full font-black text-sm border-2 transition flex items-center justify-center ${
+            isPlaced ? 'opacity-25 cursor-not-allowed scale-90' : 'hover:scale-110 active:scale-95 shadow'
+          }`;
+          btn.style.backgroundColor = color.bg;
+          btn.style.color = color.text;
+          btn.style.borderColor = color.border;
+          btn.textContent = num;
+          btn.addEventListener('click', () => {
+            modalDraft.lines[modalDraft.activeSlotIndex].push(num);
+            syncDraftTextInput();
+            renderLineupModal();
+          });
+          el.builderPool.appendChild(btn);
+        }
+
+        // ラインスロット描画
+        el.builderLines.innerHTML = '';
+        modalDraft.lines.forEach((line, slotIdx) => {
+          const isSelected = slotIdx === modalDraft.activeSlotIndex;
+          const slotBox = document.createElement('div');
+          slotBox.className = `p-2.5 rounded-xl border transition cursor-pointer ${
+            isSelected
+              ? 'bg-slate-800/90 border-emerald-400 ring-1 ring-emerald-400/50'
+              : 'bg-slate-950/70 border-slate-800 hover:border-slate-700'
+          }`;
+          slotBox.addEventListener('click', () => {
+            modalDraft.activeSlotIndex = slotIdx;
+            renderLineupModal();
+          });
+
+          const header = document.createElement('div');
+          header.className = 'flex items-center justify-between mb-1.5';
+          const stroke = LINE_STROKE_COLORS[slotIdx % LINE_STROKE_COLORS.length];
+          header.innerHTML = `
+            <span class="text-[11px] font-bold flex items-center gap-1.5 ${isSelected ? 'text-emerald-300' : 'text-slate-400'}">
+              <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:${stroke}"></span>
+              ライン ${slotIdx + 1} ${line.length === 1 ? '(単騎)' : ''}
+            </span>
+            <span class="text-[10px] text-slate-500">${isSelected ? '追加先' : 'タップで選択'}</span>
+          `;
+          slotBox.appendChild(header);
+
+          const chips = document.createElement('div');
+          chips.className = 'flex flex-wrap items-center gap-1.5 min-h-[34px]';
+          if (line.length === 0) {
+            chips.innerHTML = '<span class="text-[11px] text-slate-600">車番をタップして追加</span>';
+          } else {
+            line.forEach((num, idxInLine) => {
+              const color = RIDER_COLORS[num];
+              const chip = document.createElement('button');
+              chip.type = 'button';
+              chip.title = 'タップで削除';
+              chip.className = 'w-8 h-8 rounded-full font-black text-xs border-2 flex items-center justify-center relative group shadow';
+              chip.style.backgroundColor = color.bg;
+              chip.style.color = color.text;
+              chip.style.borderColor = color.border;
+              chip.textContent = num;
+              chip.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                modalDraft.lines[slotIdx].splice(idxInLine, 1);
+                modalDraft.activeSlotIndex = slotIdx;
+                syncDraftTextInput();
+                renderLineupModal();
+              });
+              chips.appendChild(chip);
+
+              if (idxInLine < line.length - 1) {
+                const dash = document.createElement('span');
+                dash.className = 'text-slate-500 font-bold text-xs';
+                dash.textContent = '-';
+                chips.appendChild(dash);
+              }
+            });
+          }
+          slotBox.appendChild(chips);
+          el.builderLines.appendChild(slotBox);
+        });
+
+        // 選手名・脚質エディタ描画
+        el.riderDetailsEditor.innerHTML = '';
+        for (let num = 1; num <= modalDraft.riderCount; num++) {
+          const color = RIDER_COLORS[num];
+          const meta = modalDraft.riderMeta[num] || { name: '', style: '' };
+          const row = document.createElement('div');
+          row.className = 'flex items-center gap-1.5 bg-slate-900 p-1.5 rounded-lg border border-slate-800';
+          row.innerHTML = `
+            <span class="w-6 h-6 rounded-full shrink-0 inline-flex items-center justify-center text-xs font-black border-2" style="background:${color.bg};color:${color.text};border-color:${color.border}">${num}</span>
+            <input type="text" data-meta-name="${num}" value="${escapeHtml(meta.name)}" placeholder="選手名" class="flex-1 min-w-0 bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs text-white focus:border-cyan-400 focus:outline-none" />
+            <select data-meta-style="${num}" class="bg-slate-950 border border-slate-800 rounded px-1.5 py-1 text-xs text-slate-200 focus:border-cyan-400 focus:outline-none">
+              <option value="" ${meta.style === '' ? 'selected' : ''}>脚質</option>
+              <option value="逃" ${meta.style === '逃' ? 'selected' : ''}>逃</option>
+              <option value="両" ${meta.style === '両' ? 'selected' : ''}>両</option>
+              <option value="追" ${meta.style === '追' ? 'selected' : ''}>追</option>
+            </select>
+          `;
+          el.riderDetailsEditor.appendChild(row);
+        }
+
+        // 入力変更をdraftに反映
+        el.riderDetailsEditor.querySelectorAll('[data-meta-name]').forEach(inp => {
+          inp.addEventListener('input', () => {
+            const n = Number(inp.dataset.metaName);
+            modalDraft.riderMeta[n] = { ...(modalDraft.riderMeta[n] || {}), name: inp.value.trim() };
+          });
+        });
+        el.riderDetailsEditor.querySelectorAll('[data-meta-style]').forEach(sel => {
+          sel.addEventListener('change', () => {
+            const n = Number(sel.dataset.metaStyle);
+            modalDraft.riderMeta[n] = { ...(modalDraft.riderMeta[n] || {}), style: sel.value };
+          });
+        });
+      }
+
+      function escapeHtml(str) {
+        return String(str || '').replace(/[&<>"']/g, s => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[s]));
+      }
+
+      function syncDraftTextInput() {
+        el.lineupTextInput.value = modalDraft.lines.filter(l => l.length > 0).map(l => l.join('')).join(' ');
+      }
+
+      /**
+       * 自由形式の並びテキスト（例: "123 45 67", "1-2-3 / 4-5 / 6-7"）をパース
+       */
+      function parseLineupText(text, riderCount) {
+        const cleaned = text.replace(/[　、,／/]+/g, ' ').trim();
+        if (!cleaned) return { error: '並びを入力してください' };
+
+        const tokens = cleaned.split(/\s+/);
+        const parsedLines = [];
+        const seen = new Set();
+
+        for (const token of tokens) {
+          const digits = token.replace(/[^1-9]/g, '');
+          if (!digits) continue;
+          const line = [];
+          for (const ch of digits) {
+            const n = Number(ch);
+            if (n < 1 || n > riderCount) {
+              return { error: `${riderCount}車立てのため、1〜${riderCount}の車番のみ使用できます（${n}番は無効）` };
+            }
+            if (seen.has(n)) {
+              return { error: `${n}番車が重複しています` };
+            }
+            seen.add(n);
+            line.push(n);
+          }
+          if (line.length > 0) parsedLines.push(line);
+        }
+
+        // 足りない車番があれば末尾に単騎として自動補完するか通知
+        const missing = [];
+        for (let i = 1; i <= riderCount; i++) {
+          if (!seen.has(i)) missing.push(i);
+        }
+        if (missing.length > 0) {
+          missing.forEach(m => parsedLines.push([m]));
+        }
+        return { lines: parsedLines };
+      }
+
+      // ==========================================
+      // クリップボードコピー（iFrame互換フォールバック付き）
+      // ==========================================
+      function copyPredictionToClipboard() {
+        const currentPhase = PHASES[state.currentPhaseIndex];
+        const ridersMap = state.scenes[currentPhase.id].riders;
+        const list = [];
+        for (let num = 1; num <= state.riderCount; num++) {
+          if (ridersMap[num]) list.push({ num, x: ridersMap[num].x, y: ridersMap[num].y });
+        }
+        list.sort((a, b) => (a.x - b.x) || (b.y - a.y));
+
+        const top3 = list.slice(0, 3).map(r => r.num).join('-');
+        const allOrder = list.map(r => r.num).join(' → ');
+        const memoLine = state.memo.trim() ? `\nメモ: ${state.memo.trim()}` : '';
+        const text = `【競輪展開予想】\n並び: ${formatLinesText(state.lines)}\nシーン: ${currentPhase.title}\n上位予想: ${top3}\n隊列順: ${allOrder}${memoLine}`;
+
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          const ok = document.execCommand('copy');
+          document.body.removeChild(ta);
+          if (ok) {
+            showToast(`予想をコピーしました (${top3})`);
+          } else {
+            showToast('コピーに失敗しました', 'error');
+          }
+        } catch (err) {
+          showToast('コピーに失敗しました', 'error');
+        }
+      }
+
+      // ==========================================
+      // イベントリスナー登録
+      // ==========================================
+      function bindEvents() {
+        // 移動モード切替
+        el.modeLineBtn.addEventListener('click', () => {
+          state.moveMode = 'line';
+          updateModeButtons();
+          saveStateToStorage();
+        });
+        el.modeSingleBtn.addEventListener('click', () => {
+          state.moveMode = 'single';
+          updateModeButtons();
+          saveStateToStorage();
+        });
+
+        // 前シーンからコピー
+        el.btnCopyPrev.addEventListener('click', () => {
+          if (state.currentPhaseIndex === 0 || isAnimating) return;
+          const prevPhase = PHASES[state.currentPhaseIndex - 1];
+          const currPhase = PHASES[state.currentPhaseIndex];
+          state.scenes[currPhase.id].riders = cloneRidersMap(state.scenes[prevPhase.id].riders);
+          state.scenes[currPhase.id].edited = true;
+          saveStateToStorage();
+          renderAll();
+          showToast(`${prevPhase.short}の隊列をコピーしました`);
+        });
+
+        // 現在シーンを整列リセット
+        el.btnResetPhase.addEventListener('click', () => {
+          if (isAnimating) return;
+          const currPhase = PHASES[state.currentPhaseIndex];
+          state.scenes[currPhase.id].riders = createInitialFormation(state.lines, state.riderCount);
+          state.scenes[currPhase.id].edited = true;
+          saveStateToStorage();
+          renderAll();
+          showToast(`${currPhase.short}を初期隊列に整列しました`);
+        });
+
+        // 展開アニメーション再生/停止
+        el.btnPlayAnim.addEventListener('click', startAnimation);
+
+        // 自動買い目予想の券種切替
+        document.querySelectorAll('.bet-type-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.betType = btn.dataset.bettype;
+            saveStateToStorage();
+            renderBettingSection();
+          });
+        });
+
+        // 自動買い目予想の決着シナリオ切替（逃げ切り / 折り返し / 差し / 混戦）
+        document.querySelectorAll('.bet-strategy-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.betStrategy = btn.dataset.strategy;
+            saveStateToStorage();
+            renderBettingSection();
+          });
+        });
+
+        // 「⑥ゴールを編集する」ショートカットボタン
+        el.btnJumpGoal.addEventListener('click', () => {
+          switchPhase(PHASES.length - 1);
+          showToast('⑥ ゴール前シーンへ移動しました。ゴール位置を調整してください');
+        });
+
+        // 予想コピー
+        el.btnCopyPrediction.addEventListener('click', copyPredictionToClipboard);
+
+        // メモ自動保存
+        el.raceMemo.addEventListener('input', () => {
+          state.memo = el.raceMemo.value;
+          saveStateToStorage();
+        });
+
+        // 並び設定モーダル開閉
+        el.btnOpenLineup.addEventListener('click', openLineupModal);
+        el.btnCloseLineup.addEventListener('click', closeLineupModal);
+        el.btnCancelLineup.addEventListener('click', closeLineupModal);
+        el.lineupModal.addEventListener('click', (e) => {
+          if (e.target === el.lineupModal) closeLineupModal();
+        });
+
+        // 車立て切替（モーダル内）
+        document.querySelectorAll('.count-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const newCount = Number(btn.dataset.count);
+            if (modalDraft.riderCount === newCount) return;
+            modalDraft.riderCount = newCount;
+            // デフォルトの綺麗な並びに切り替え
+            modalDraft.lines = newCount === 9
+              ? [[1, 2, 3], [4, 5, 6], [7, 8, 9], [], []]
+              : [[1, 2, 3], [4, 5], [6, 7], []];
+            modalDraft.activeSlotIndex = 0;
+            syncDraftTextInput();
+            renderLineupModal();
+          });
+        });
+
+        // プリセットボタン
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            modalDraft.riderCount = Number(btn.dataset.pcount);
+            const res = parseLineupText(btn.dataset.preset, modalDraft.riderCount);
+            if (res.lines) {
+              modalDraft.lines = res.lines;
+              ensureBuilderSlots();
+              modalDraft.activeSlotIndex = 0;
+              syncDraftTextInput();
+              el.lineupError.classList.add('hidden');
+              renderLineupModal();
+            }
+          });
+        });
+
+        // テキストからビルダー反映
+        el.btnParseText.addEventListener('click', () => {
+          const res = parseLineupText(el.lineupTextInput.value, modalDraft.riderCount);
+          if (res.error) {
+            el.lineupError.textContent = res.error;
+            el.lineupError.classList.remove('hidden');
+            return;
+          }
+          el.lineupError.classList.add('hidden');
+          modalDraft.lines = res.lines;
+          ensureBuilderSlots();
+          syncDraftTextInput();
+          renderLineupModal();
+          showToast('並びを反映しました');
+        });
+
+        // ビルダー全クリア
+        el.btnClearBuilder.addEventListener('click', () => {
+          modalDraft.lines = modalDraft.lines.map(() => []);
+          modalDraft.activeSlotIndex = 0;
+          el.lineupTextInput.value = '';
+          el.lineupError.classList.add('hidden');
+          renderLineupModal();
+        });
+
+        // 並びを適用してバンクに配置
+        el.btnApplyLineup.addEventListener('click', () => {
+          // テキストが手動編集されていた場合も安全に統合
+          const nonEmpty = modalDraft.lines.filter(l => l.length > 0);
+          const placed = new Set(nonEmpty.flat());
+
+          // 未配置の車番があれば自動で単騎として追加
+          for (let i = 1; i <= modalDraft.riderCount; i++) {
+            if (!placed.has(i)) {
+              nonEmpty.push([i]);
+            }
+          }
+
+          state.riderCount = modalDraft.riderCount;
+          state.lines = nonEmpty;
+          state.riderMeta = modalDraft.riderMeta;
+          state.activeHistoryId = null;
+          state.activeHistoryTitle = '';
+          resetAllScenesFromLineup();
+          saveStateToStorage();
+          closeLineupModal();
+          renderAll();
+          showToast(`並びを設定しました (${formatLinesText(state.lines)})`);
+        });
+
+        // 履歴モーダル開閉・操作
+        el.btnOpenHistory.addEventListener('click', () => openHistoryModal(false));
+        el.btnQuickSaveHistory.addEventListener('click', () => openHistoryModal(true));
+        el.btnCloseHistory.addEventListener('click', closeHistoryModal);
+        el.btnDoneHistory.addEventListener('click', closeHistoryModal);
+        el.historyModal.addEventListener('click', (e) => {
+          if (e.target === el.historyModal) closeHistoryModal();
+        });
+        el.btnSaveNewHistory.addEventListener('click', () => {
+          saveNewHistory(el.historyTitleInput.value);
+        });
+        el.btnOverwriteHistory.addEventListener('click', () => {
+          overwriteCurrentHistory(el.historyTitleInput.value);
+        });
+        el.historyTitleInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            saveNewHistory(el.historyTitleInput.value);
+          }
+        });
+        el.historySearchInput.addEventListener('input', renderHistoryList);
+
+        // ヘルプモーダル
+        el.btnOpenHelp.addEventListener('click', () => {
+          el.helpModal.classList.remove('hidden');
+          el.helpModal.classList.add('flex');
+        });
+        const closeHelp = () => {
+          el.helpModal.classList.add('hidden');
+          el.helpModal.classList.remove('flex');
+        };
+        el.btnCloseHelp.addEventListener('click', closeHelp);
+        el.btnOkHelp.addEventListener('click', closeHelp);
+        el.helpModal.addEventListener('click', (e) => {
+          if (e.target === el.helpModal) closeHelp();
+        });
+      }
+
+      // ==========================================
+      // 初期化
+      // ==========================================
+      // iPhoneホーム画面用アイコン＆マニフェスト動的生成
+      // ==========================================
+      function setupMobileAppIcon() {
+        try {
+          const size = 180;
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return;
+
+          // 背景グラデーション（ダークネイビー〜ディープエメラルド）
+          const bgGrad = ctx.createLinearGradient(0, 0, size, size);
+          bgGrad.addColorStop(0, '#0f172a');
+          bgGrad.addColorStop(0.55, '#1e293b');
+          bgGrad.addColorStop(1, '#064e3b');
+          ctx.fillStyle = bgGrad;
+          ctx.fillRect(0, 0, size, size);
+
+          // 競輪バンクをイメージした走路オーバル（外帯線・内圏線）
+          ctx.save();
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.ellipse(size / 2, size / 2 + 8, 72, 46, -0.18, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.ellipse(size / 2, size / 2 + 8, 56, 33, -0.18, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+
+          // 中央のスピード車輪エンブレム
+          const cx = size / 2;
+          const cy = size / 2 - 4;
+          const wheelGrad = ctx.createLinearGradient(cx - 38, cy - 38, cx + 38, cy + 38);
+          wheelGrad.addColorStop(0, '#34d399');
+          wheelGrad.addColorStop(1, '#22d3ee');
+
+          ctx.strokeStyle = wheelGrad;
+          ctx.lineWidth = 8;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 38, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // スポーク
+          ctx.lineWidth = 4;
+          for (let i = 0; i < 6; i++) {
+            const angle = (Math.PI / 3) * i;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + Math.cos(angle) * 34, cy + Math.sin(angle) * 34);
+            ctx.stroke();
+          }
+
+          // ハブ（中心軸）
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#34d399';
+          ctx.lineWidth = 4;
+          ctx.stroke();
+
+          // 競輪らしい3色の車番ドットアクセント（白・赤・青）
+          const badges = [
+            { x: 52, y: 136, bg: '#ffffff', text: '#0f172a', label: '1' },
+            { x: 90, y: 136, bg: '#dc2626', text: '#ffffff', label: '3' },
+            { x: 128, y: 136, bg: '#2563eb', text: '#ffffff', label: '4' }
+          ];
+          badges.forEach(b => {
+            ctx.fillStyle = b.bg;
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, 14, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            ctx.fillStyle = b.text;
+            ctx.font = '900 15px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(b.label, b.x, b.y + 1);
+          });
+
+          const pngUrl = canvas.toDataURL('image/png');
+          const appleLink = document.getElementById('apple-touch-icon-link');
+          const faviconLink = document.getElementById('favicon-link');
+          if (appleLink) appleLink.href = pngUrl;
+          if (faviconLink) faviconLink.href = pngUrl;
+
+          // Web App Manifest も動的生成して設定（Android・モダンブラウザ互換）
+          const manifest = {
+            name: '競輪 展開シミュレーター',
+            short_name: '競輪シミュ',
+            display: 'standalone',
+            background_color: '#020617',
+            theme_color: '#0f172a',
+            icons: [{ src: pngUrl, sizes: '180x180', type: 'image/png' }]
+          };
+          const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+          const manifestLink = document.createElement('link');
+          manifestLink.rel = 'manifest';
+          manifestLink.href = URL.createObjectURL(blob);
+          document.head.appendChild(manifestLink);
+        } catch (err) {
+          console.warn('App icon setup skipped:', err);
+        }
+      }
+
+      // ==========================================
+      // 初期化
+      // ==========================================
+      function init() {
+        try {
+          setupMobileAppIcon();
+          resetAllScenesFromLineup();
+          loadLocalDraft();
+          loadLocalHistory();
+          el.raceMemo.value = state.memo || '';
+          bindEvents();
+          renderAll();
+          updateStorageBadges();
+          initCloudStorage();
+        } catch (err) {
+          console.error('Initialization error:', err);
+          showToast('初期化中にエラーが発生しました', 'error');
+        }
+      }
+
+      if (document.readyState === 'loading') {
+        window.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>
