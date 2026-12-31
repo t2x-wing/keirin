@@ -3029,22 +3029,97 @@
         }
       }
 
-      async function callGeminiWithRetry(apiUrl, payload) {
-        const delays = [1000, 2000, 4000];
+            async function inspectAiStudioModels(apiKey) {
+        const fallback = [
+          'gemini-2.5-flash',
+          'gemini-2.5-flash-lite',
+          'gemini-3-flash-preview',
+          'gemini-2.5-pro'
+        ];
+        try {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
+          );
+          if (res.status === 400 || res.status === 401 || res.status === 403) {
+            let msg = `HTTP ${res.status}`;
+            try {
+              const j = await res.json();
+              if (j?.error?.message) msg = j.error.message;
+            } catch (e) { /* ignore */ }
+            if (res.status !== 400 || /API_KEY_INVALID|API key not valid|API keys are not supported/i.test(msg)) {
+              return { keyRejected: true, message: msg, models: [] };
+            }
+          }
+          if (!res.ok) return { keyRejected: false, models: fallback };
+
+          const json = await res.json();
+          const discovered = (json?.models || [])
+            .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+            .map(m => String(m.name || '').replace(/^models\//, ''))
+            .filter(id => /^gemini-/i.test(id) && !/1\.5|tts|audio|image|imagen|veo|lyria|embed|aqa|robotics|computer-use|learnlm|live|thinking/i.test(id));
+
+          if (discovered.length === 0) return { keyRejected: false, models: fallback };
+
+          const scoreModel = (id) => {
+            let s = 0;
+            if (/flash/i.test(id)) s += 200;
+            if (!/lite/i.test(id) && /flash/i.test(id)) s += 30;
+            if (!/preview|exp|latest/i.test(id)) s += 60;
+            const m = id.match(/^gemini-(\d+(?:\.\d+)?)/i);
+            if (m) s += parseFloat(m[1]) * 20;
+            return s;
+          };
+          discovered.sort((a, b) => scoreModel(b) - scoreModel(a));
+          return {
+            keyRejected: false,
+            models: Array.from(new Set([...discovered, ...fallback])).slice(0, 6)
+          };
+        } catch (e) {
+          return { keyRejected: false, models: fallback };
+        }
+      }
+
+      async function callGeminiWithRetry(apiUrl, payload, extraHeaders = {}) {
+        const delays = [1000, 2000];
         for (let attempt = 0; attempt <= delays.length; attempt++) {
           const res = await fetch(apiUrl, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...extraHeaders },
             body: JSON.stringify(payload)
           });
           if (res.ok) return await res.json();
+
           let errMsg = `HTTP ${res.status}`;
-          try { const j = await res.json(); if (j?.error?.message) errMsg = j.error.message; } catch (e) { /* ignore */ }
+          let errReason = '';
+          try {
+            const j = await res.json();
+            if (j?.error?.message) errMsg = j.error.message;
+            if (Array.isArray(j?.error?.details)) {
+              const info = j.error.details.find(d => d?.reason);
+              if (info?.reason) errReason = info.reason;
+            }
+          } catch (e) { /* ignore */ }
+
           const err = new Error(errMsg);
           err.status = res.status;
-          if (res.status === 401 || res.status === 403 || /API_KEY_INVALID|API key not valid/i.test(errMsg)) { err.isAuth = true; throw err; }
-          if (res.status === 404 || (res.status === 400 && /model|not found|unsupported/i.test(errMsg))) { err.isModelError = true; throw err; }
-          if ((res.status === 429 || res.status >= 500) && attempt < delays.length) {
+
+          if (
+            res.status === 401 ||
+            res.status === 403 ||
+            errReason === 'API_KEY_INVALID' ||
+            errReason === 'ACCESS_TOKEN_TYPE_UNSUPPORTED' ||
+            /API_KEY_INVALID|API key not valid|API keys are not supported|PERMISSION_DENIED|unauthenticated/i.test(errMsg)
+          ) {
+            err.isKeyRejected = true;
+            throw err;
+          }
+
+          if (res.status === 400) {
+            err.isBadRequest = true;
+            throw err;
+          }
+
+          if (res.status >= 500 && attempt < delays.length) {
             await new Promise(r => setTimeout(r, delays[attempt]));
             continue;
           }
@@ -3054,7 +3129,13 @@
       }
 
       async function extractRaceDataFromImages(preparedImages) {
-        const apiKey = getSavedGeminiApiKey();
+        const apiKey = (getSavedGeminiApiKey() || '').replace(/\s+/g, '');
+        if (!apiKey) {
+          const noKeyErr = new Error('Gemini APIキーが未設定です');
+          noKeyErr.isAuth = true;
+          throw noKeyErr;
+        }
+
         const promptText = [
           '日本の競輪の出走表・並び予想スクリーンショット（1〜複数枚）から情報を抽出し、必ず指定のJSON形式のみを返してください。',
           '画像に存在しない項目は空文字""にしてください。複数枚ある場合は同一車番の情報を1つに統合してください。',
@@ -3064,31 +3145,94 @@
 
         const parts = [{ text: promptText }];
         preparedImages.forEach(img => parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } }));
-        const payload = {
+
+        const payloadJson = {
           contents: [{ role: 'user', parts }],
           generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
         };
+        const payloadPlain = {
+          contents: [{ role: 'user', parts }]
+        };
 
-        const modelsToTry = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
-        let lastErr = null;
-        for (const model of modelsToTry) {
-          const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-          try {
-            const json = await callGeminiWithRetry(apiUrl, payload);
-            const partsOut = json?.candidates?.[0]?.content?.parts || [];
-            const textPart = partsOut.find(p => typeof p.text === 'string' && p.text.trim()) || partsOut[0];
-            if (!textPart || !textPart.text) throw new Error('有効なAI応答が得られませんでした');
-            return safeParseGeminiJson(textPart.text);
-          } catch (err) {
-            lastErr = err;
-            if (err.isAuth) throw err;
-            if (err.isModelError) continue;
-            throw err;
+        const runTargets = async (targets) => {
+          let lastModelErr = null;
+          for (const t of targets) {
+            try {
+              let json;
+              try {
+                json = await callGeminiWithRetry(t.url, payloadJson, t.headers);
+              } catch (e1) {
+                if (e1.isBadRequest && !e1.isKeyRejected) {
+                  json = await callGeminiWithRetry(t.url, payloadPlain, t.headers);
+                } else {
+                  throw e1;
+                }
+              }
+              const partsOut = json?.candidates?.[0]?.content?.parts || [];
+              const textParts = partsOut.filter(p => !p.thought && typeof p.text === 'string' && p.text.trim());
+              const rawText = (textParts.length > 0 ? textParts : partsOut)
+                .map(p => p.text || '')
+                .join('\n')
+                .trim();
+              if (!rawText) throw new Error('AIから空の応答が返されました');
+              return { ok: true, data: safeParseGeminiJson(rawText) };
+            } catch (err) {
+              console.warn('[KEIRIN SIM OCR]', t.label, err?.message || err);
+              if (err.isKeyRejected) return { ok: false, keyRejected: true, err };
+              lastModelErr = err;
+            }
           }
-        }
-        throw lastErr || new Error('利用可能なGeminiモデルに接続できませんでした');
-      }
+          return { ok: false, keyRejected: false, err: lastModelErr };
+        };
 
+        const isAqKey = /^AQ\./i.test(apiKey);
+        let rejectErr = null;
+
+        // 1. Google AI Studio ルート（利用可能な最新モデル一覧を自動取得して優先試行）
+        const studioCheck = await inspectAiStudioModels(apiKey);
+        if (!studioCheck.keyRejected) {
+          const studioTargets = studioCheck.models.map(model => ({
+            label: `AIStudio:${model}`,
+            url: `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+            headers: {}
+          }));
+          const sRes = await runTargets(studioTargets);
+          if (sRes.ok) return sRes.data;
+          if (sRes.keyRejected) rejectErr = sRes.err;
+          else if (!isAqKey) throw sRes.err || new Error('利用可能なGeminiモデルに接続できませんでした');
+        } else {
+          rejectErr = new Error(studioCheck.message || 'APIキー認証エラー');
+        }
+
+        // 2. Vertex AI Express Mode ルート（AQ.形式キー用）
+        if (isAqKey) {
+          const vertexModels = [
+            { ver: 'v1', model: 'gemini-2.5-flash' },
+            { ver: 'v1', model: 'gemini-2.5-flash-lite' },
+            { ver: 'v1beta1', model: 'gemini-3-flash-preview' },
+            { ver: 'v1', model: 'gemini-2.5-pro' },
+            { ver: 'v1', model: 'gemini-2.0-flash' }
+          ];
+          const vertexTargets = vertexModels.map(m => ({
+            label: `Vertex:${m.model}`,
+            url: `https://aiplatform.googleapis.com/${m.ver}/publishers/google/models/${m.model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+            headers: {}
+          }));
+          const vRes = await runTargets(vertexTargets);
+          if (vRes.ok) return vRes.data;
+          if (vRes.keyRejected) rejectErr = vRes.err;
+          else if (vRes.err) throw vRes.err;
+        }
+
+        if (rejectErr) {
+          if (el.ocrApiKeyDetails) el.ocrApiKeyDetails.open = true;
+          if (el.btnDirectOpenApiKey) el.btnDirectOpenApiKey.classList.remove('hidden');
+          throw new Error(`認証エラー: ${rejectErr.message}`);
+        }
+
+        throw new Error('利用可能なGeminiモデルに接続できませんでした');
+      }
+      
       function buildMergedRiderMetaMap(existingMeta, incomingRiders, riderCount, mergeMode) {
         const resultMeta = {};
         for (let n = 1; n <= riderCount; n++) {
